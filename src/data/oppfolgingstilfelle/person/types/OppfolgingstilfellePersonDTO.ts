@@ -12,7 +12,7 @@ export interface OppfolgingstilfelleDTO {
   arbeidstakerAtTilfelleEnd: boolean;
   start: Date;
   end: Date;
-  antallSykedager: number;
+  antallSykedager: number | null;
   varighetUker: number;
   virksomhetsnummerList: string[];
 }
@@ -119,7 +119,8 @@ export function hasGjentakendeSykefravar(
   }
 }
 
-function daysInTilfelle(tilfelle: OppfolgingstilfelleDTO): number {
+/** Returns sick days, or inclusive calendar days when the count is unavailable. */
+export function daysInTilfelle(tilfelle: OppfolgingstilfelleDTO): number {
   return (
     tilfelle.antallSykedager ??
     getAbsoluteCalendarDaysBetween(tilfelle.start, tilfelle.end) + 1

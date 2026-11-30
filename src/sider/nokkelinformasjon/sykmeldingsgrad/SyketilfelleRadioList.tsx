@@ -1,9 +1,13 @@
 import { useOppfolgingstilfellePersonQuery } from "@/data/oppfolgingstilfelle/person/oppfolgingstilfellePersonQueryHooks";
 import {
   ARBEIDSGIVERPERIODE_DAYS,
+  daysInTilfelle,
   OppfolgingstilfelleDTO,
 } from "@/data/oppfolgingstilfelle/person/types/OppfolgingstilfellePersonDTO";
-import { formatNumericDateRange } from "@/utils/datoUtils";
+import {
+  formatNumericDateRange,
+  getCalendarDaysBetween,
+} from "@/utils/datoUtils";
 import {
   BodyShort,
   Button,
@@ -21,10 +25,12 @@ const TILFELLER_TO_SHOW_DEFAULT = 10;
 
 const texts = {
   title: "Siste sykefravær",
+  varighetDescription: "Antall uker gjenspeiler faktiske fraværsdager.",
+  hittil: "hittil",
   visAlle: "Vis alle",
   visFarre: "Vis færre",
   showOnlyLongerThanArbeidsgiverperiode:
-    "Vis bare sykefraværstilfeller med varighet utover arbeidsgiverperioden",
+    "Vis bare historiske tilfeller med over 16 sykedager (arbeidsgiverperioden)",
   noLongerThanArbeidsgiverperiode:
     "Ingen sykefraværstilfeller varer utover arbeidsgiverperioden.",
 };
@@ -32,6 +38,17 @@ const texts = {
 interface Props {
   selectedTilfelle?: OppfolgingstilfelleDTO;
   setSelectedTilfelle: (value: OppfolgingstilfelleDTO) => void;
+}
+
+function hasFutureEnd(tilfelle: OppfolgingstilfelleDTO) {
+  return getCalendarDaysBetween(new Date(), tilfelle.end) > 0;
+}
+
+function isVisibleWithFilter(tilfelle: OppfolgingstilfelleDTO) {
+  return (
+    hasFutureEnd(tilfelle) ||
+    daysInTilfelle(tilfelle) > ARBEIDSGIVERPERIODE_DAYS
+  );
 }
 
 export default function SyketilfelleRadioList({
@@ -47,9 +64,7 @@ export default function SyketilfelleRadioList({
   ] = useState(false);
 
   const filteredTilfeller = showOnlyLongerThanArbeidsgiverperiode
-    ? tilfellerDescendingStart.filter(
-        (tilfelle) => tilfelle.antallSykedager > ARBEIDSGIVERPERIODE_DAYS,
-      )
+    ? tilfellerDescendingStart.filter(isVisibleWithFilter)
     : tilfellerDescendingStart;
   const tilfellerToShow = showAllTilfeller
     ? filteredTilfeller
@@ -66,11 +81,10 @@ export default function SyketilfelleRadioList({
     if (
       filterIsChecked &&
       currentTilfelle &&
-      currentTilfelle.antallSykedager <= ARBEIDSGIVERPERIODE_DAYS
+      !isVisibleWithFilter(currentTilfelle)
     ) {
-      const firstMatchingTilfelle = tilfellerDescendingStart.find(
-        (tilfelle) => tilfelle.antallSykedager > ARBEIDSGIVERPERIODE_DAYS,
-      );
+      const firstMatchingTilfelle =
+        tilfellerDescendingStart.find(isVisibleWithFilter);
       if (firstMatchingTilfelle) {
         setSelectedTilfelle(firstMatchingTilfelle);
       }
@@ -90,6 +104,9 @@ export default function SyketilfelleRadioList({
 
       <RadioGroup
         legend={texts.title}
+        description={
+          <span className="block max-w-sm">{texts.varighetDescription}</span>
+        }
         onChange={setSelectedTilfelle}
         size="small"
         value={selectedTilfelle ?? tilfellerDescendingStart[0]}
@@ -109,7 +126,9 @@ export default function SyketilfelleRadioList({
               >
                 <div className="flex gap-2 items-center">
                   <Radio value={tilfelle}>{tilfelleText(tilfelle)}</Radio>
-                  <BodyShort size="small">{`(${tilfelle.varighetUker} uker)`}</BodyShort>
+                  <BodyShort size="small">
+                    {`(${tilfelle.varighetUker} uker${hasFutureEnd(tilfelle) ? ` ${texts.hittil}` : ""})`}
+                  </BodyShort>
                 </div>
                 {diagnose?.diagnosekode && (
                   <Tooltip content={diagnose.diagnose ?? "Ukjent diagnosenavn"}>

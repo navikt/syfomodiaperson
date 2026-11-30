@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SyketilfelleRadioList from "@/sider/nokkelinformasjon/sykmeldingsgrad/SyketilfelleRadioList";
 import {
   OppfolgingstilfelleDTO,
@@ -15,16 +15,16 @@ import { sykmeldingerQueryKeys } from "@/data/sykmelding/useGetSykmeldingerQuery
 import { useState } from "react";
 
 const filterLabel =
-  "Vis bare sykefraværstilfeller med varighet utover arbeidsgiverperioden";
+  "Vis bare historiske tilfeller med over 16 sykedager (arbeidsgiverperioden)";
 
 let queryClient: QueryClient;
 
 function createTilfelle(
   index: number,
-  antallSykedager: number,
+  antallSykedager: number | null,
   calendarDays = 2,
 ): OppfolgingstilfelleDTO {
-  const start = new Date(2024, 0, 25 - index);
+  const start = new Date(2023, 0, 25 - index);
   const end = new Date(start);
   end.setDate(end.getDate() + calendarDays - 1);
   return {
@@ -32,7 +32,7 @@ function createTilfelle(
     start,
     end,
     antallSykedager,
-    varighetUker: Math.ceil(antallSykedager / 5),
+    varighetUker: Math.ceil((antallSykedager ?? calendarDays) / 5),
     virksomhetsnummerList: ["123456789"],
   };
 }
@@ -88,7 +88,165 @@ function getDateLabel(tilfelle: OppfolgingstilfelleDTO) {
 
 describe("SyketilfelleRadioList", () => {
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2024, 1, 1, 12));
     queryClient = queryClientWithAktivBruker();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each([
+    [-1, "(2 uker)"],
+    [0, "(2 uker)"],
+    [1, "(2 uker hittil)"],
+    [90, "(2 uker hittil)"],
+  ])(
+    "viser varighet for sluttdato %s dager fra i dag som %s",
+    (daysFromToday, expectedText) => {
+      const tilfelle = {
+        ...createTilfelle(0, 100),
+        end: new Date(2024, 1, 1 + daysFromToday, 23, 59),
+        varighetUker: 2,
+      };
+      setQueryData([tilfelle]);
+      renderList();
+
+      expect(screen.getByText(expectedText)).to.exist;
+      expect(screen.getByRole("radio", { name: getDateLabel(tilfelle) })).to
+        .exist;
+    },
+  );
+
+  it.each([0, 16, null])(
+    "beholder tilfeller med fremtidig sluttdato når antall sykedager er %s",
+    async (antallSykedager) => {
+      const user = userEvent.setup();
+      const futureTilfelle = {
+        ...createTilfelle(0, antallSykedager),
+        start: new Date(2024, 0, 31),
+        end: new Date(2024, 1, 2),
+      };
+      const anotherFutureTilfelle = {
+        ...createTilfelle(1, 1),
+        end: new Date(2024, 1, 3),
+      };
+      const shortHistoricalTilfelle = createTilfelle(2, 16);
+      const longHistoricalTilfelle = createTilfelle(3, 17);
+      const setSelectedTilfelle = vi.fn();
+      setQueryData([
+        futureTilfelle,
+        anotherFutureTilfelle,
+        shortHistoricalTilfelle,
+        longHistoricalTilfelle,
+      ]);
+      renderList(setSelectedTilfelle, futureTilfelle);
+
+      await user.click(screen.getByRole("checkbox", { name: filterLabel }));
+
+      expect(screen.getAllByRole("radio")).to.have.length(3);
+      expect(
+        screen.getByRole<HTMLInputElement>("radio", {
+          name: getDateLabel(futureTilfelle),
+        }).checked,
+      ).to.be.true;
+      expect(
+        screen.getByRole("radio", {
+          name: getDateLabel(anotherFutureTilfelle),
+        }),
+      ).to.exist;
+      expect(
+        screen.queryByRole("radio", {
+          name: getDateLabel(shortHistoricalTilfelle),
+        }),
+      ).to.not.exist;
+      expect(setSelectedTilfelle).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([-1, 0])(
+    "filtrerer korte tilfeller med sluttdato %s dager fra i dag",
+    async (daysFromToday) => {
+      const user = userEvent.setup();
+      const tilfelle = {
+        ...createTilfelle(0, 1),
+        end: new Date(2024, 1, 1 + daysFromToday, 23, 59),
+      };
+      setQueryData([tilfelle]);
+      renderList();
+
+      await user.click(screen.getByRole("checkbox", { name: filterLabel }));
+
+      expect(screen.queryAllByRole("radio")).to.have.length(0);
+    },
+  );
+
+  it("velger et kort tilfelle med fremtidig sluttdato når filteret skjuler valgt historisk tilfelle", async () => {
+    const user = userEvent.setup();
+    const futureTilfelle = {
+      ...createTilfelle(0, 1),
+      start: new Date(2024, 0, 31),
+      end: new Date(2024, 1, 2),
+    };
+    const historicalTilfelle = createTilfelle(1, 16);
+    const setSelectedTilfelle = vi.fn();
+    setQueryData([futureTilfelle, historicalTilfelle]);
+    renderList(setSelectedTilfelle, historicalTilfelle);
+
+    await user.click(screen.getByRole("checkbox", { name: filterLabel }));
+
+    expect(setSelectedTilfelle).toHaveBeenCalledExactlyOnceWith(futureTilfelle);
+    expect(
+      screen.getByRole<HTMLInputElement>("radio", {
+        name: getDateLabel(futureTilfelle),
+      }).checked,
+    ).to.be.true;
+  });
+
+  it("bruker inklusive kalenderdager bare når antall sykedager mangler og velger første treff", async () => {
+    const user = userEvent.setup();
+    const tilfeller = [
+      createTilfelle(0, null, 16),
+      createTilfelle(1, null, 17),
+      createTilfelle(2, 0, 120),
+      createTilfelle(3, 16, 120),
+      createTilfelle(4, 17, 2),
+    ];
+    const setSelectedTilfelle = vi.fn();
+    setQueryData(tilfeller);
+    renderList(setSelectedTilfelle, tilfeller[0]);
+
+    await user.click(screen.getByRole("checkbox", { name: filterLabel }));
+
+    expect(screen.getAllByRole("radio")).to.have.length(2);
+    expect(screen.getByRole("radio", { name: getDateLabel(tilfeller[1]) })).to
+      .exist;
+    expect(screen.getByRole("radio", { name: getDateLabel(tilfeller[4]) })).to
+      .exist;
+    expect(setSelectedTilfelle).toHaveBeenCalledExactlyOnceWith(tilfeller[1]);
+    expect(
+      screen.getByRole<HTMLInputElement>("radio", {
+        name: getDateLabel(tilfeller[1]),
+      }).checked,
+    ).to.be.true;
+  });
+
+  it("beholder valgt tilfelle uten antall sykedager når datoperioden er lang nok", async () => {
+    const user = userEvent.setup();
+    const tilfeller = [createTilfelle(0, 17), createTilfelle(1, null, 17)];
+    const setSelectedTilfelle = vi.fn();
+    setQueryData(tilfeller);
+    renderList(setSelectedTilfelle, tilfeller[1]);
+
+    await user.click(screen.getByRole("checkbox", { name: filterLabel }));
+
+    expect(setSelectedTilfelle).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole<HTMLInputElement>("radio", {
+        name: getDateLabel(tilfeller[1]),
+      }).checked,
+    ).to.be.true;
   });
 
   it("viser ti tilfeller som standard og lar brukeren utvide og folde sammen", async () => {

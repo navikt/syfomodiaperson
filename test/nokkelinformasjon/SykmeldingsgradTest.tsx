@@ -87,8 +87,9 @@ describe("Sykmeldingsgrad", () => {
         )}`,
       ),
     ).to.exist;
-    expect(screen.getByText(`(${oppfolgingstilfeller[0].varighetUker} uker)`))
-      .to.exist;
+    expect(
+      screen.getByText(`(${oppfolgingstilfeller[0].varighetUker} uker hittil)`),
+    ).to.exist;
     expect(
       screen.getByText(sykmeldingNow[0].medisinskVurdering.hovedDiagnose.kode),
     ).to.exist;
