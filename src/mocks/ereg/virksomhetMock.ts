@@ -17,6 +17,14 @@ export function eregOrganisasjonResponse(
       ? {
           inngaarIJuridiskEnheter: [{ organisasjonsnummer: "900000001" }],
           organisasjonDetaljer: {
+            forretningsadresser: [
+              {
+                type: "Forretningsadresse",
+                adresselinje1: "Eksempelveien 1",
+                postnummer: "0001",
+                poststed: "Eksempelby",
+              },
+            ],
             naeringer: [
               {
                 naeringskode: "62.200",

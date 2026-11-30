@@ -8,6 +8,7 @@ import { PersonkortLedere } from "@/components/personkort/ledere/PersonkortLeder
 import {
   EregVirksomhetDTO,
   EregOrganisasjonResponseDTO,
+  EregForretningsadresseDTO,
 } from "@/data/virksomhet/types/EregOrganisasjonResponseDTO";
 import { virksomhetQueryKeys } from "@/data/virksomhet/virksomhetQueryHooks";
 import { ledereQueryKeys } from "@/data/leder/ledereQueryHooks";
@@ -65,6 +66,121 @@ describe("Personkort virksomhetsinformasjon", () => {
       { wrapper: queryHookWrapper(queryClient) },
     );
   }
+
+  describe("adresse", () => {
+    function setAdresser(adresser: EregForretningsadresseDTO[]) {
+      queryClient.setQueryData(
+        virksomhetQueryKeys.virksomhet(orgnummer, true),
+        {
+          type: "Virksomhet",
+          organisasjonsnummer: orgnummer,
+          navn: { navnelinje1: "Eksempelvirksomhet" },
+          organisasjonDetaljer: { forretningsadresser: adresser },
+        },
+      );
+    }
+
+    it("shows trimmed address lines and postal information in the company card", () => {
+      setAdresser([
+        {
+          type: "Forretningsadresse",
+          adresselinje1: " Eksempelveien 1 ",
+          adresselinje2: "Bygg B",
+          adresselinje3: "Etasje 2",
+          postnummer: "0001",
+          poststed: "Eksempelby",
+        },
+      ]);
+
+      renderVirksomhet();
+
+      const card = within(
+        screen.getByRole("region", { name: "Eksempelvirksomhet" }),
+      );
+      expect(
+        card.getByRole("heading", { name: "Adresse", level: 4 }),
+      ).toBeDefined();
+      expect(card.getByText("Eksempelveien 1")).toBeDefined();
+      expect(card.getByText("Bygg B")).toBeDefined();
+      expect(card.getByText("Etasje 2")).toBeDefined();
+      expect(card.getByText("0001 Eksempelby")).toBeDefined();
+    });
+
+    it.each([{ postnummer: "0001" }, { poststed: "Eksempelby" }])(
+      "handles partial postal information: %j",
+      (postal) => {
+        setAdresser([
+          {
+            type: "Forretningsadresse",
+            adresselinje1: " ",
+            ...postal,
+          },
+        ]);
+
+        renderVirksomhet();
+
+        expect(
+          screen.getByText(postal.postnummer ?? postal.poststed ?? ""),
+        ).toBeDefined();
+        expect(screen.getByRole("heading", { name: "Adresse" })).toBeDefined();
+      },
+    );
+
+    it.each<{ adresser: EregForretningsadresseDTO[] }>([
+      { adresser: [] },
+      { adresser: [{ type: "Forretningsadresse", adresselinje1: " " }] },
+      {
+        adresser: [
+          {
+            type: "Forretningsadresse",
+            adresselinje1: "Gammel adresse",
+            gyldighetsperiode: { tom: "2000-01-01" },
+          },
+        ],
+      },
+    ])(
+      "omits the section when no current nonempty address exists: %j",
+      ({ adresser }) => {
+        setAdresser(adresser);
+
+        renderVirksomhet();
+
+        expect(screen.queryByRole("heading", { name: "Adresse" })).toBeNull();
+      },
+    );
+
+    it("does not use the parent's address when the company has none", async () => {
+      queryClient.setQueryData(
+        virksomhetQueryKeys.virksomhet(orgnummer, true),
+        {
+          type: "Virksomhet",
+          inngaarIJuridiskEnheter: [{ organisasjonsnummer: "900000001" }],
+        },
+      );
+      queryClient.setQueryData(virksomhetQueryKeys.virksomhet("900000001"), {
+        type: "JuridiskEnhet",
+        organisasjonsnummer: "900000001",
+        juridiskEnhetDetaljer: { sektorkode: "2100" },
+        organisasjonDetaljer: {
+          forretningsadresser: [
+            {
+              type: "Forretningsadresse",
+              adresselinje1: "Hovedenhetens adresse",
+            },
+          ],
+        },
+      });
+      mockServer.use(mockSektorkode);
+
+      renderVirksomhet();
+
+      expect(
+        await screen.findByText("Private aksjeselskaper mv."),
+      ).toBeDefined();
+      expect(screen.queryByText("Hovedenhetens adresse")).toBeNull();
+      expect(screen.queryByRole("heading", { name: "Adresse" })).toBeNull();
+    });
+  });
 
   it("shows a single bransje directly without expansion and preserves existing content", async () => {
     setVirksomhet(["62.200"]);
