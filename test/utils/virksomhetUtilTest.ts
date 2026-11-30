@@ -2,6 +2,7 @@ import dayjs from "dayjs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   EregGyldighetsperiodeDTO,
+  EregForretningsadresseDTO,
   EregJuridiskEnhetDTO,
   EregOrganisasjonsleddDTO,
   EregVirksomhetDTO,
@@ -9,6 +10,7 @@ import {
 } from "@/data/virksomhet/types/EregOrganisasjonResponseDTO";
 import {
   enrichWithOverordnedeEnheter,
+  getForretningsadresse,
   getOverordnetEnhetOrganisasjonsnummer,
 } from "@/utils/virksomhetUtil";
 
@@ -20,6 +22,67 @@ describe("virksomhetUtil", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  describe("getForretningsadresse", () => {
+    it.each<{ period?: EregGyldighetsperiodeDTO; isCurrent: boolean }>([
+      { period: undefined, isCurrent: true },
+      { period: { fom: "2026-11-24" }, isCurrent: true },
+      { period: { tom: "2026-11-24" }, isCurrent: true },
+      { period: { fom: "2026-11-24", tom: "2026-11-24" }, isCurrent: true },
+      { period: { fom: "2026-11-25" }, isCurrent: false },
+      { period: { tom: "2026-11-23" }, isCurrent: false },
+    ])("handles validity period $period", ({ period, isCurrent }) => {
+      const adresse: EregForretningsadresseDTO = {
+        type: "Forretningsadresse",
+        adresselinje1: "Eksempelveien 1",
+        gyldighetsperiode: period,
+      };
+      const virksomhet: EregVirksomhetDTO = {
+        type: "Virksomhet",
+        organisasjonDetaljer: { forretningsadresser: [adresse] },
+      };
+
+      const result = getForretningsadresse(virksomhet);
+
+      expect(result).toBe(isCurrent ? adresse : undefined);
+    });
+
+    it("prefers the latest valid start without mutating the address list", () => {
+      const adresse: EregForretningsadresseDTO = {
+        type: "Forretningsadresse",
+        gyldighetsperiode: { fom: "2026-11-24" },
+      };
+      const adresser: EregForretningsadresseDTO[] = [
+        { type: "Forretningsadresse" },
+        adresse,
+        {
+          type: "Forretningsadresse",
+          gyldighetsperiode: { fom: "2026-11-23" },
+        },
+        {
+          type: "Forretningsadresse",
+          gyldighetsperiode: { fom: "2026-11-25" },
+        },
+      ];
+      const original = [...adresser];
+
+      const result = getForretningsadresse({
+        type: "Virksomhet",
+        organisasjonDetaljer: { forretningsadresser: adresser },
+      });
+
+      expect(result).toBe(adresse);
+      expect(adresser).toEqual(original);
+    });
+
+    it.each<EregVirksomhetDTO>([
+      { type: "Virksomhet" },
+      { type: "Virksomhet", organisasjonDetaljer: {} },
+      { type: "Virksomhet", organisasjonDetaljer: { forretningsadresser: [] } },
+    ])("handles missing addresses: %j", (virksomhet) => {
+      expect(getForretningsadresse(virksomhet)).toBeUndefined();
+    });
   });
 
   describe("getVirksomhetsnavn", () => {

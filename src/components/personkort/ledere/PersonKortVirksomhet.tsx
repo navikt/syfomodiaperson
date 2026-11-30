@@ -19,6 +19,7 @@ import {
 } from "@/data/virksomhet/ssbQueryHooks";
 import {
   enrichWithOverordnedeEnheter,
+  getForretningsadresse,
   getOverordnetEnhetOrganisasjonsnummer,
 } from "@/utils/virksomhetUtil";
 import { toNaringskodeRequest } from "@/utils/naringskodeUtil";
@@ -28,6 +29,7 @@ import { NarmesteLederRelasjonDTO } from "@/data/leder/ledereTypes";
 import { lederHasActiveSykmelding } from "@/utils/ledereUtils";
 
 const texts = {
+  adresse: "Adresse",
   bransje: "Bransje",
   loadingBransje: "Laster bransje",
   bransjeError: "Klarte ikke hente bransje",
@@ -100,6 +102,20 @@ export function PersonKortVirksomhet({
   );
   const firstBransje = bransjer[0];
 
+  const forretningsadresse = virksomhet
+    ? getForretningsadresse(virksomhet)
+    : undefined;
+  const adresselinjer = [
+    forretningsadresse?.adresselinje1,
+    forretningsadresse?.adresselinje2,
+    forretningsadresse?.adresselinje3,
+    [forretningsadresse?.postnummer, forretningsadresse?.poststed]
+      .filter(Boolean)
+      .join(" "),
+  ]
+    .map((linje) => linje?.trim())
+    .filter((linje) => linje !== undefined && linje !== "");
+
   const isLoading = virksomheter.isPending || naringskodeHierarkier.isPending;
   const hasError = virksomheter.isError || naringskodeHierarkier.isError;
 
@@ -124,6 +140,21 @@ export function PersonKortVirksomhet({
               virksomhetsnummer
             }
           />
+
+          {adresselinjer.length > 0 && (
+            <VStack gap="space-4">
+              <Heading level="4" size="xsmall">
+                {texts.adresse}
+              </Heading>
+              <div>
+                {adresselinjer.map((linje, index) => (
+                  <BodyShort key={index} size="small">
+                    {linje}
+                  </BodyShort>
+                ))}
+              </div>
+            </VStack>
+          )}
 
           {(bransjer.length > 0 || isLoading || hasError) && (
             <VStack gap="space-4">
