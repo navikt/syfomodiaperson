@@ -53,7 +53,7 @@ export const texts = {
   forhandsvisningBehandlerTitle: "Brev til behandler",
   forhandsvisningBehandlerContentLabel:
     "Forhåndsvis endring av dialogmøte behandler",
-  forhandsvisningAvlysningBehandlerTitle: "Avlysning til tidligere behandler",
+  forhandsvisningAvlysningBehandlerTitle: "Brev til tidligere behandler",
   forhandsvisningAvlysningBehandlerContentLabel:
     "Forhåndsvis avlysning til tidligere behandler",
   stedMissing: "Vennligst angi møtested",
