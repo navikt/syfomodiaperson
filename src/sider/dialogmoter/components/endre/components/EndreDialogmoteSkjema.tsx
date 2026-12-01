@@ -103,9 +103,23 @@ export default function EndreDialogmoteSkjema({ dialogmote }: Props) {
     handleSubmit,
     getValues,
     setError,
+    setValue,
     formState: { errors },
     watch,
   } = methods;
+
+  function trimTextareaValues(
+    name:
+      | "begrunnelseArbeidstaker"
+      | "begrunnelseArbeidsgiver"
+      | "fritekstBehandler",
+    value: string,
+  ) {
+    const trimmedValue = value.trim();
+    if (trimmedValue !== value) {
+      setValue(name, trimmedValue);
+    }
+  }
 
   function toDialogmoteEndring(values: EndreSkjemaValues): EndreDialogmoteDTO {
     const endreDialogmoteDto: EndreDialogmoteDTO = {
@@ -204,6 +218,11 @@ export default function EndreDialogmoteSkjema({ dialogmote }: Props) {
               {...register("begrunnelseArbeidstaker", {
                 maxLength: MAX_LENGTH_ENDRE_BEGRUNNELSE,
                 required: texts.begrunnelseArbeidstakerMissing,
+                onBlur: (event: React.FocusEvent<HTMLTextAreaElement>) =>
+                  trimTextareaValues(
+                    "begrunnelseArbeidstaker",
+                    event.target.value,
+                  ),
               })}
               value={watch("begrunnelseArbeidstaker")}
               error={errors.begrunnelseArbeidstaker?.message}
@@ -223,6 +242,11 @@ export default function EndreDialogmoteSkjema({ dialogmote }: Props) {
               {...register("begrunnelseArbeidsgiver", {
                 maxLength: MAX_LENGTH_ENDRE_BEGRUNNELSE,
                 required: texts.begrunnelseArbeidsgiverMissing,
+                onBlur: (event: React.FocusEvent<HTMLTextAreaElement>) =>
+                  trimTextareaValues(
+                    "begrunnelseArbeidsgiver",
+                    event.target.value,
+                  ),
               })}
               value={watch("begrunnelseArbeidsgiver")}
               error={errors.begrunnelseArbeidsgiver?.message}
@@ -246,6 +270,8 @@ export default function EndreDialogmoteSkjema({ dialogmote }: Props) {
                   required: behandler
                     ? texts.begrunnelseBehandlerMissing
                     : false,
+                  onBlur: (event: React.FocusEvent<HTMLTextAreaElement>) =>
+                    trimTextareaValues("fritekstBehandler", event.target.value),
                 })}
                 value={watch("fritekstBehandler")}
                 error={errors.fritekstBehandler?.message}
