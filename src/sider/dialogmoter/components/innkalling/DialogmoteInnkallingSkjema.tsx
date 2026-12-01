@@ -125,10 +125,21 @@ export default function DialogmoteInnkallingSkjema() {
     getValues,
     formState: { errors },
     watch,
+    setValue,
   } = methods;
 
   if (opprettInnkalling.isSuccess) {
     return <Navigate to={moteoversiktRoutePath} />;
+  }
+
+  function trimTextareaValues(
+    name: "fritekstArbeidstaker" | "fritekstArbeidsgiver" | "fritekstBehandler",
+    value: string,
+  ) {
+    const trimmedValue = value.trim();
+    if (trimmedValue !== value) {
+      setValue(name, trimmedValue);
+    }
   }
 
   const submit = (values: DialogmoteInnkallingSkjemaValues) => {
@@ -193,6 +204,11 @@ export default function DialogmoteInnkallingSkjema() {
             <TextareaField
               {...register("fritekstArbeidstaker", {
                 maxLength: MAX_LENGTH_INNKALLING_FRITEKST,
+                onBlur: (event) =>
+                  trimTextareaValues(
+                    "fritekstArbeidstaker",
+                    event.target.value,
+                  ),
               })}
               value={watch("fritekstArbeidstaker")}
               label={texts.arbeidstakerLabel}
@@ -213,6 +229,11 @@ export default function DialogmoteInnkallingSkjema() {
             <TextareaField
               {...register("fritekstArbeidsgiver", {
                 maxLength: MAX_LENGTH_INNKALLING_FRITEKST,
+                onBlur: (event) =>
+                  trimTextareaValues(
+                    "fritekstArbeidsgiver",
+                    event.target.value,
+                  ),
               })}
               value={watch("fritekstArbeidsgiver")}
               label={texts.arbeidsgiverLabel}
@@ -235,6 +256,8 @@ export default function DialogmoteInnkallingSkjema() {
               <TextareaField
                 {...register("fritekstBehandler", {
                   maxLength: MAX_LENGTH_INNKALLING_FRITEKST,
+                  onBlur: (event) =>
+                    trimTextareaValues("fritekstBehandler", event.target.value),
                 })}
                 value={watch("fritekstBehandler")}
                 label={texts.behandlerLabel}

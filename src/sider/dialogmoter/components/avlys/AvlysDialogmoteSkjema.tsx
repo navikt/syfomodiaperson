@@ -73,7 +73,21 @@ const AvlysDialogmoteSkjema = ({
     getValues,
     formState: { errors },
     watch,
+    setValue,
   } = useForm<AvlysDialogmoteSkjemaValues>();
+
+  function trimTextareaValues(
+    name:
+      | "begrunnelseArbeidstaker"
+      | "begrunnelseArbeidsgiver"
+      | "begrunnelseBehandler",
+    value: string,
+  ) {
+    const trimmedValue = value.trim();
+    if (trimmedValue !== value) {
+      setValue(name, trimmedValue);
+    }
+  }
 
   const submit = (values: AvlysDialogmoteSkjemaValues) => {
     const avlysDto: AvlysDialogmoteDTO = {
@@ -115,6 +129,11 @@ const AvlysDialogmoteSkjema = ({
             {...register("begrunnelseArbeidstaker", {
               maxLength: MAX_LENGTH_AVLYS_BEGRUNNELSE,
               required: texts.begrunnelseArbeidstakerMissing,
+              onBlur: (event) =>
+                trimTextareaValues(
+                  "begrunnelseArbeidstaker",
+                  event.target.value,
+                ),
             })}
             value={watch("begrunnelseArbeidstaker")}
             error={errors.begrunnelseArbeidstaker?.message}
@@ -135,6 +154,11 @@ const AvlysDialogmoteSkjema = ({
             {...register("begrunnelseArbeidsgiver", {
               maxLength: MAX_LENGTH_AVLYS_BEGRUNNELSE,
               required: texts.begrunnelseArbeidsgiverMissing,
+              onBlur: (event) =>
+                trimTextareaValues(
+                  "begrunnelseArbeidsgiver",
+                  event.target.value,
+                ),
             })}
             value={watch("begrunnelseArbeidsgiver")}
             error={errors.begrunnelseArbeidsgiver?.message}
@@ -156,6 +180,11 @@ const AvlysDialogmoteSkjema = ({
               {...register("begrunnelseBehandler", {
                 maxLength: MAX_LENGTH_AVLYS_BEGRUNNELSE,
                 required: texts.begrunnelseBehandlerMissing,
+                onBlur: (event) =>
+                  trimTextareaValues(
+                    "begrunnelseBehandler",
+                    event.target.value,
+                  ),
               })}
               value={watch("begrunnelseBehandler")}
               error={errors.begrunnelseBehandler?.message}

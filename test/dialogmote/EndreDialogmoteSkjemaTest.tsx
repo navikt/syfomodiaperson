@@ -634,6 +634,32 @@ describe("EndreDialogmoteSkjemaTest", () => {
       ),
     ).to.exist;
   });
+
+  it("tomt fritekst feiler validering", async () => {
+    renderEndreDialogmoteSkjema(dialogmoteMedBehandler);
+    await passSkjemaInput();
+
+    const fritekstArbeidstakerInput = getTextInput(
+      "Begrunnelse til arbeidstakeren",
+    );
+    const fritekstArbeidsgiverInput = getTextInput(
+      "Begrunnelse til nærmeste leder",
+    );
+    const fritekstBehandlerInput = getTextInput("Begrunnelse til behandler");
+    await changeTextInput(fritekstArbeidstakerInput, "   ");
+    await changeTextInput(fritekstBehandlerInput, "   ");
+    await changeTextInput(fritekstArbeidsgiverInput, "   ");
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    expect(
+      await screen.findByText("Vennligst angi begrunnelse til arbeidstakeren"),
+    ).to.exist;
+    expect(
+      await screen.findByText("Vennligst angi begrunnelse til nærmeste leder"),
+    ).to.exist;
+    expect(await screen.findByText("Vennligst angi begrunnelse til behandler"))
+      .to.exist;
+  });
 });
 
 const renderEndreDialogmoteSkjema = (dialogmote: DialogmoteDTO) => {
