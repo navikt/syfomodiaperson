@@ -123,7 +123,8 @@ export default function EndreDialogmoteSkjema({ dialogmote }: Props) {
     name:
       | "begrunnelseArbeidstaker"
       | "begrunnelseArbeidsgiver"
-      | "fritekstBehandler",
+      | "fritekstBehandler"
+      | "begrunnelseAvlysningBehandler",
     value: string,
   ) {
     const trimmedValue = value.trim();
@@ -315,6 +316,11 @@ export default function EndreDialogmoteSkjema({ dialogmote }: Props) {
                 {...register("begrunnelseAvlysningBehandler", {
                   maxLength: MAX_LENGTH_AVLYSNING_BEHANDLER,
                   required: texts.begrunnelseAvlysningBehandlerMissing,
+                  onBlur: (event: React.FocusEvent<HTMLTextAreaElement>) =>
+                    trimTextareaValues(
+                      "begrunnelseAvlysningBehandler",
+                      event.target.value,
+                    ),
                 })}
                 value={watch("begrunnelseAvlysningBehandler")}
                 error={errors.begrunnelseAvlysningBehandler?.message}

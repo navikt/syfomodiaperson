@@ -487,6 +487,28 @@ describe("EndreDialogmoteSkjemaTest", () => {
       expect(queryClient.getMutationCache().getAll()).to.be.empty;
     });
 
+    it("viser validering når avlysning til gammel behandler er blank", async () => {
+      renderEndreDialogmoteSkjema({
+        ...dialogmoteMedBehandler,
+        tid: endretMote.datoTid,
+      });
+      await fillBegrunnelser();
+      await velgNyBehandler();
+      const avlysningBegrunnelse = getTextInput(
+        texts.begrunnelseAvlysningBehandler,
+      );
+
+      await changeTextInput(avlysningBegrunnelse, "   ");
+      fireEvent.blur(avlysningBegrunnelse);
+      await clickButton("Send");
+
+      expect(avlysningBegrunnelse).to.have.property("value", "");
+      expect(
+        await screen.findByText(texts.begrunnelseAvlysningBehandlerMissing),
+      ).to.exist;
+      expect(queryClient.getMutationCache().getAll()).to.be.empty;
+    });
+
     it("sender innkalling til ny og avlysning til gammel behandler", async () => {
       stubEndreApi(dialogmote.uuid);
       const uendretMote = {
