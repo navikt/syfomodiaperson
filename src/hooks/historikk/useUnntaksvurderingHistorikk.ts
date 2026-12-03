@@ -10,7 +10,7 @@ function createEventsFromUnntaksvurderinger(
 
   unntaksvurderinger.forEach((unntaksvurdering) => {
     events.push({
-      tekst: `${unntaksvurdering.organisasjonsnavn} har vurdert unntak for oppfølgingsplan.`,
+      tekst: `${unntaksvurdering.organisasjonsnavn} har vurdert unntak fra oppfølgingsplan.`,
       tidspunkt: new Date(unntaksvurdering.meldtTidspunkt),
       kilde: "UNNTAKSVURDERING",
     });
