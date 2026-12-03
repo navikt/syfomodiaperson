@@ -32,7 +32,6 @@ import { SkjemaInnsendingFeil } from "@/components/SkjemaInnsendingFeil";
 import { ListItem } from "@navikt/ds-react/List";
 import { useGetUnntaksvurderingerQuery } from "../hooks/unntaksvurderingerQueryHook";
 import { Unntaksvurdering } from "../hooks/types/Unntaksvurdering";
-import dayjs from "dayjs";
 import { OppfolgingsplanV2DTO } from "../hooks/types/OppfolgingsplanV2DTO";
 
 const texts = {
@@ -43,19 +42,22 @@ const texts = {
   ) =>
     `${veilederident} ba om oppfølgingsplan fra ${virksomhetsnummer} den ${dato}`,
   header: "Be om oppfølgingsplan",
+  unntakInfoBox: {
+    heading: "Unntak fra oppfølgingsplan",
+    listIntro:
+      "Det finnes enkelte unntak fra å lage oppfølgingsplan. Dette kan være:",
+    item1: "Alvorlig sykdom gjør at den ansatte ikke klarer å lage en plan",
+    item2: "Den ansatte er snart tilbake i full jobb",
+    item3: "Arbeidsforholdet skal snart avsluttes",
+    item4: "Det er ikke mulig å få kontakt med den ansatte",
+  },
   description: {
     info1: "Her kan du be om oppfølgingsplan fra arbeidsgiver.",
     info2:
       "Forespørselen blir journalført og vil være tilgjengelig for den sykmeldte på innloggede sider.",
     info3: "Nærmeste leder vil motta et varsel på e-post.",
   },
-  unntaksvurdering: {
-    header: "Unntak for oppfølgingsplan",
-    content:
-      "Det finnes enkelte unntak fra å lage oppfølgingsplan. Feks om arbeidsgiver ikke får kontakt med bruker, alvorlig sykdom hvor man ikke klarer å lage plan, arbeidsforhold som snart avsluttes eller om bruker snart er tilbake i full jobb. Unntakene følger av arbeidsmiljøloven § 4-6 3.ledd.",
-    date: "Dato for unntak:",
-    inline: "(Arbeidsgiver har vurdert unntak)",
-  },
+  unntaksvurderingInline: "(Arbeidsgiver har vurdert unntak)",
   virksomhet: "Virksomhet:",
   missingVirksomhet: "Vennligst velg arbeidsgiver",
   narmesteLeder: "Nærmeste leder:",
@@ -111,6 +113,7 @@ type NarmesteLederMedUnntaksvurdering = NarmesteLederRelasjonDTO & {
   unntaksVurdering?: Unntaksvurdering;
 };
 
+/** Provides the form for requesting a follow-up plan from an employer. */
 export default function BeOmOppfolgingsplan({
   activeNarmesteLedere,
   oppfolgingsplanerV2,
@@ -148,6 +151,9 @@ export default function BeOmOppfolgingsplan({
         );
       }),
     }));
+  const hasAktivtUnntak = activeNarmesteLedereMedUnntaksvurdering.some(
+    (narmesteLeder) => !!narmesteLeder.unntaksVurdering,
+  );
 
   const defaultNarmesteLeder =
     activeNarmesteLedereMedUnntaksvurdering.length === 1
@@ -159,10 +165,6 @@ export default function BeOmOppfolgingsplan({
     },
   });
   const narmesteLeder = watch("narmesteLeder");
-  const narmesteLederMedUnntaksvurdering =
-    activeNarmesteLedereMedUnntaksvurdering.find(
-      (leder) => leder.uuid === narmesteLeder?.uuid,
-    );
   const isAktivForesporsel =
     !!lastForesporselCreatedAt && !postOppfolgingsplanForesporsel.isSuccess
       ? isDateInOppfolgingstilfelle(
@@ -192,6 +194,23 @@ export default function BeOmOppfolgingsplan({
 
   return (
     <form onSubmit={handleSubmit(submit)}>
+      {hasAktivtUnntak && (
+        <InfoCard data-color="warning" className="mb-4">
+          <InfoCard.Header icon={<InformationSquareIcon aria-hidden />}>
+            <InfoCard.Title>{texts.unntakInfoBox.heading}</InfoCard.Title>
+          </InfoCard.Header>
+          <InfoCard.Content>
+            {texts.unntakInfoBox.listIntro}
+            <List className="mt-2">
+              <List.Item>{texts.unntakInfoBox.item1}</List.Item>
+              <List.Item>{texts.unntakInfoBox.item2}</List.Item>
+              <List.Item>{texts.unntakInfoBox.item3}</List.Item>
+              <List.Item>{texts.unntakInfoBox.item4}</List.Item>
+            </List>
+          </InfoCard.Content>
+        </InfoCard>
+      )}
+
       {isAktivForesporsel && (
         <InfoCard data-color="info" className="mb-2">
           <InfoCard.Message icon={<InformationSquareIcon aria-hidden />}>
@@ -199,6 +218,7 @@ export default function BeOmOppfolgingsplan({
           </InfoCard.Message>
         </InfoCard>
       )}
+
       <Box background="default" className="mb-4 flex flex-col p-4 gap-4">
         <Heading size="small" level="3">
           {texts.header}
@@ -207,6 +227,7 @@ export default function BeOmOppfolgingsplan({
           <BodyLong>{texts.description.info1}</BodyLong>
           <BodyLong>{texts.description.info2}</BodyLong>
         </div>
+
         {!defaultNarmesteLeder && (
           <Controller
             name="narmesteLeder"
@@ -232,7 +253,7 @@ export default function BeOmOppfolgingsplan({
                     <Radio key={index} value={uuid}>
                       {virksomhetsnavn}
                       {!!unntaksVurdering && (
-                        <strong>{` ${texts.unntaksvurdering.inline}`}</strong>
+                        <strong>{` ${texts.unntaksvurderingInline}`}</strong>
                       )}
                     </Radio>
                   ),
@@ -241,47 +262,27 @@ export default function BeOmOppfolgingsplan({
             )}
           />
         )}
+
         {narmesteLeder && (
-          <>
-            {!!narmesteLederMedUnntaksvurdering?.unntaksVurdering && (
-              <InfoCard data-color="info" size="small">
-                <InfoCard.Header icon={<InformationSquareIcon aria-hidden />}>
-                  <InfoCard.Title>
-                    {texts.unntaksvurdering.header}
-                  </InfoCard.Title>
-                </InfoCard.Header>
-                <InfoCard.Content>
-                  {texts.unntaksvurdering.content}
-                  <div className="mt-2">
-                    {texts.unntaksvurdering.date}{" "}
-                    {dayjs(
-                      new Date(
-                        narmesteLederMedUnntaksvurdering.unntaksVurdering
-                          .meldtTidspunkt,
-                      ),
-                    ).format("DD.MM.YYYY")}
-                  </div>
-                </InfoCard.Content>
-              </InfoCard>
-            )}
-            <div>
-              <LabelAndText
-                label={texts.virksomhet}
-                text={narmesteLeder.virksomhetsnavn}
-              />
-              <LabelAndText
-                label={texts.narmesteLeder}
-                text={narmesteLeder.narmesteLederNavn}
-              />
-            </div>
-          </>
+          <div>
+            <LabelAndText
+              label={texts.virksomhet}
+              text={narmesteLeder.virksomhetsnavn}
+            />
+            <LabelAndText
+              label={texts.narmesteLeder}
+              text={narmesteLeder.narmesteLederNavn}
+            />
+          </div>
         )}
+
         <div>
           <BodyLong>{texts.description.info3}</BodyLong>
           <ReadMore header={texts.readMoreText}>
             <ReadMoreContent />
           </ReadMore>
         </div>
+
         {postOppfolgingsplanForesporsel.isSuccess ? (
           <LocalAlert status="success">
             <LocalAlert.Header>
