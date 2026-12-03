@@ -225,19 +225,23 @@ describe("UtenlandsoppholdSoknad", () => {
 
     await clickRadio("Innvilget: Godkjenn hele perioden");
     await changeTextInput(
-      getTextInput("Begrunnelse (valgfritt)"),
+      await screen.findByRole("textbox", { name: "Begrunnelse (valgfritt)" }),
       "Draft innvilget",
     );
 
     await clickRadio("Delvis innvilget: Godkjenn deler av perioden");
     await changeTextInput(
-      getTextInput("Begrunnelse (obligatorisk)"),
+      await screen.findByRole("textbox", {
+        name: "Begrunnelse (obligatorisk)",
+      }),
       "Draft delvis innvilget",
     );
 
     await clickRadio("Avslag: Avslå hele perioden");
     await changeTextInput(
-      getTextInput("Begrunnelse (obligatorisk)"),
+      await screen.findByRole("textbox", {
+        name: "Begrunnelse (obligatorisk)",
+      }),
       "Draft avslag",
     );
 
@@ -338,7 +342,7 @@ describe("UtenlandsoppholdSoknad", () => {
       await clickRadio("Innvilget: Godkjenn hele perioden");
 
       await changeTextInput(
-        getTextInput("Begrunnelse (valgfritt)"),
+        await screen.findByRole("textbox", { name: "Begrunnelse (valgfritt)" }),
         "Oppholdet hindrer ikke planlagt behandling",
       );
 
@@ -475,7 +479,9 @@ describe("UtenlandsoppholdSoknad", () => {
       await changeTextInput(fomInput, "02.09.2026");
       await changeTextInput(tomInput, "05.09.2026");
       await changeTextInput(
-        getTextInput("Begrunnelse (obligatorisk)"),
+        await screen.findByRole("textbox", {
+          name: "Begrunnelse (obligatorisk)",
+        }),
         "Vurdering av delvis innvilgelse",
       );
 
@@ -658,7 +664,9 @@ describe("UtenlandsoppholdSoknad", () => {
       await changeTextInput(fomInputs[1], "10.09.2026");
       await changeTextInput(tomInputs[1], "12.09.2026");
       await changeTextInput(
-        getTextInput("Begrunnelse (obligatorisk)"),
+        await screen.findByRole("textbox", {
+          name: "Begrunnelse (obligatorisk)",
+        }),
         "Vurdering av delvis innvilgelse",
       );
 
@@ -716,7 +724,9 @@ describe("UtenlandsoppholdSoknad", () => {
       await clickRadio("Avslag: Avslå hele perioden");
 
       await changeTextInput(
-        getTextInput("Begrunnelse (obligatorisk)"),
+        await screen.findByRole("textbox", {
+          name: "Begrunnelse (obligatorisk)",
+        }),
         "Vurdering av avslag",
       );
 
@@ -778,7 +788,12 @@ describe("UtenlandsoppholdSoknad", () => {
 
       await screen.findByRole("button", { name: "Se brev og send" });
       await clickRadio("Avslag: Avslå hele perioden");
-      await changeTextInput(getTextInput("Begrunnelse (obligatorisk)"), "   ");
+      await changeTextInput(
+        await screen.findByRole("textbox", {
+          name: "Begrunnelse (obligatorisk)",
+        }),
+        "   ",
+      );
       await clickButton("Se brev og send");
 
       expect(await screen.findByText("Vennligst angi begrunnelse")).to.exist;
@@ -803,7 +818,9 @@ describe("UtenlandsoppholdSoknad", () => {
 
       await clickRadio("Henleggelse: Søknaden er henlagt");
 
-      const begrunnelseInput = getTextInput("Begrunnelse (obligatorisk)");
+      const begrunnelseInput = await screen.findByRole("textbox", {
+        name: "Begrunnelse (obligatorisk)",
+      });
       expect(begrunnelseInput).to.have.property(
         "value",
         "I henvendelse til Nav har du gitt beskjed om at du ønsker å trekke søknaden.",

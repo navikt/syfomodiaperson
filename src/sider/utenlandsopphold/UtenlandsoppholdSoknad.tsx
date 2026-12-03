@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   ExclamationmarkTriangleIcon,
   InformationSquareIcon,
@@ -13,12 +13,10 @@ import {
   HStack,
   InfoCard,
   InlineMessage,
-  LocalAlert,
   Loader,
+  LocalAlert,
   Radio,
   RadioGroup,
-  Skeleton,
-  Textarea,
   VStack,
 } from "@navikt/ds-react";
 import { DelvisInnvilgelsePeriodeDatepicker } from "@/sider/utenlandsopphold/DelvisInnvilgelsePeriodeDatepicker.tsx";
@@ -50,23 +48,20 @@ import { Maksdato, useMaksdatoQuery } from "@/data/maksdato/useMaksdatoQuery";
 import { useOppfolgingstilfellePersonQuery } from "@/data/oppfolgingstilfelle/person/oppfolgingstilfellePersonQueryHooks";
 import { harPerioderUtenforOppfolgingstilfelle } from "@/data/oppfolgingstilfelle/person/types/OppfolgingstilfellePersonDTO";
 
-import { useDebouncedCallback } from "use-debounce";
-import {
-  DraftTextDTO,
-  useDeleteDraft,
-  useDraftQuery,
-  useSaveDraft,
-} from "@/hooks/useDraftQuery";
-import { DraftSaveStatus } from "@/components/DraftSaveStatus";
+import { Draft, useDeleteDraft } from "@/hooks/useDraftQuery";
+import { type DraftHandle } from "@/hooks/useAutoSaveDraft";
+import { DraftTextarea } from "@/components/DraftTextarea";
 import { PeriodeOgAntallDagerTekst } from "./PeriodeOgAntallDagerTekst";
 import { IkkeAktuellModal } from "./IkkeAktuellModal";
 import { OpptellingInfoboks } from "./OpptellingInfoboks";
 import { ikkeAktuellArsakTexts } from "./ikkeAktuellTexts";
 
-const AVSLAG_CATEGORY = "utenlandsopphold-avslag";
-const DELVIS_INNVILGET_CATEGORY = "utenlandsopphold-delvis-innvilget";
-const HENLEGGELSE_CATEGORY = "utenlandsopphold-henleggelse";
-const INNVILGET_CATEGORY = "utenlandsopphold-innvilget";
+const draftCategoryByUtfall = {
+  INNVILGET: Draft.UTENLANDSOPPHOLD_INNVILGET,
+  DELVIS_INNVILGET: Draft.UTENLANDSOPPHOLD_DELVIS_INNVILGET,
+  AVSLAG: Draft.UTENLANDSOPPHOLD_AVSLAG,
+  HENLAGT: Draft.UTENLANDSOPPHOLD_HENLEGGELSE,
+};
 
 const texts = {
   pending: "Henter søknader...",
@@ -168,23 +163,21 @@ interface Props {
   draftDebouncedMs?: number;
 }
 
+/** Displays and processes one utenlandsopphold application. */
 export function UtenlandsoppholdSoknad({ draftDebouncedMs = 750 }: Props) {
-  // Utenlandsopphold-søknader fra vår backend
   const {
     data: utenlandsoppholdSoknader,
     isPending: isLoadingUtenlandsoppholdSoknader,
     isError: isErrorUtenlandsoppholdSoknader,
   } = useUtenlandsoppholdSoknanderQuery();
-
-  // Sykepengesøknader fra Flex, blant annet utenlandsopphold-søknader
   const {
     data: sykepengeSoknaderFlex,
     isLoading: isLoadingSykepengesoknaderFlex,
   } = useSykepengesoknaderQuery();
-
   const getMaksdato = useMaksdatoQuery();
   const { latestOppfolgingstilfelle } = useOppfolgingstilfellePersonQuery();
   const oppfolgingstilfelleStart = latestOppfolgingstilfelle?.start;
+
   const { mutate: mutateVedtak, isPending: vedtakIsPending } =
     useVedtakMutation();
   const { mutate: mutateHenleggelse, isPending: henleggelseIsPending } =
@@ -216,60 +209,24 @@ export function UtenlandsoppholdSoknad({ draftDebouncedMs = 750 }: Props) {
   const begrunnelse = watch("begrunnelse");
   const [visSendForhandsvisning, setVisSendForhandsvisning] = useState(false);
   const [visIkkeAktuellModal, setVisIkkeAktuellModal] = useState(false);
-  const [utkastSavedTime, setUtkastSavedTime] = useState<Date>();
+  const draftRef = useRef<DraftHandle>(null);
 
   const erBegrunnelseValgfri = valgtUtfall === "INNVILGET";
 
-  const innvilgetDraftQuery = useDraftQuery<DraftTextDTO>(INNVILGET_CATEGORY);
-  const saveInnvilgetDraft = useSaveDraft<DraftTextDTO>(INNVILGET_CATEGORY);
-  const deleteInnvilgetDraft = useDeleteDraft(INNVILGET_CATEGORY);
-
-  const delvisInnvilgetDraftQuery = useDraftQuery<DraftTextDTO>(
-    DELVIS_INNVILGET_CATEGORY,
+  const deleteInnvilgetDraft = useDeleteDraft(Draft.UTENLANDSOPPHOLD_INNVILGET);
+  const deleteDelvisInnvilgetDraft = useDeleteDraft(
+    Draft.UTENLANDSOPPHOLD_DELVIS_INNVILGET,
   );
-  const saveDelvisInnvilgetDraft = useSaveDraft<DraftTextDTO>(
-    DELVIS_INNVILGET_CATEGORY,
-  );
-  const deleteDelvisInnvilgetDraft = useDeleteDraft(DELVIS_INNVILGET_CATEGORY);
-
-  const avslagDraftQuery = useDraftQuery<DraftTextDTO>(AVSLAG_CATEGORY);
-  const saveAvslagDraft = useSaveDraft<DraftTextDTO>(AVSLAG_CATEGORY);
-  const deleteAvslagDraft = useDeleteDraft(AVSLAG_CATEGORY);
-
-  const henleggelseDraftQuery =
-    useDraftQuery<DraftTextDTO>(HENLEGGELSE_CATEGORY);
-  const saveHenleggelseDraft = useSaveDraft<DraftTextDTO>(HENLEGGELSE_CATEGORY);
-  const deleteHenleggelseDraft = useDeleteDraft(HENLEGGELSE_CATEGORY);
-
-  const draftByUtfall = {
-    INNVILGET: { query: innvilgetDraftQuery, save: saveInnvilgetDraft },
-    DELVIS_INNVILGET: {
-      query: delvisInnvilgetDraftQuery,
-      save: saveDelvisInnvilgetDraft,
-    },
-    AVSLAG: { query: avslagDraftQuery, save: saveAvslagDraft },
-    HENLAGT: { query: henleggelseDraftQuery, save: saveHenleggelseDraft },
-  };
-
-  const activeDraft = valgtUtfall ? draftByUtfall[valgtUtfall] : null;
-
-  const isDraftPending = activeDraft?.query.isPending ?? false;
-  const activeDraftSave = activeDraft?.save;
-
-  const debouncedAutoSaveDraft = useDebouncedCallback(
-    (begrunnelse: string, save) => {
-      save.mutate(
-        { begrunnelse },
-        {
-          onSuccess: () => setUtkastSavedTime(new Date()),
-          onError: () => setUtkastSavedTime(undefined),
-        },
-      );
-    },
-    draftDebouncedMs,
+  const deleteAvslagDraft = useDeleteDraft(Draft.UTENLANDSOPPHOLD_AVSLAG);
+  const deleteHenleggelseDraft = useDeleteDraft(
+    Draft.UTENLANDSOPPHOLD_HENLEGGELSE,
   );
 
   function handleUtfallChange(utfall: Utfall) {
+    setValue(
+      "begrunnelse",
+      utfall === "HENLAGT" ? DEFAULT_HENLEGGELSE_BEGRUNNELSE : "",
+    );
     if (utfall === "INNVILGET") {
       setValue(
         "innvilgedePerioder",
@@ -278,33 +235,17 @@ export function UtenlandsoppholdSoknad({ draftDebouncedMs = 750 }: Props) {
           tom: periode.tom,
         })),
       );
-      setValue("begrunnelse", innvilgetDraftQuery.data?.begrunnelse ?? "");
       clearErrors("begrunnelse");
     } else {
       // Resetter innvilgede perioder for DELVIS_INNVILGET, AVSLAG eller HENLAGT
       setValue("innvilgedePerioder", []);
-
-      if (utfall === "AVSLAG") {
-        setValue("begrunnelse", avslagDraftQuery.data?.begrunnelse ?? "");
-      } else if (utfall === "DELVIS_INNVILGET") {
-        setValue(
-          "begrunnelse",
-          delvisInnvilgetDraftQuery.data?.begrunnelse ?? "",
-        );
-      } else if (utfall === "HENLAGT") {
-        setValue(
-          "begrunnelse",
-          henleggelseDraftQuery.data?.begrunnelse ??
-            DEFAULT_HENLEGGELSE_BEGRUNNELSE,
-        );
-      }
     }
-    setUtkastSavedTime(undefined);
     clearErrors("innvilgedePerioder");
   }
 
   function submit(soknadId: string, values: SkjemaValues) {
     const { utfall, innvilgedePerioder, begrunnelse } = values;
+    const submittedDraft = draftRef.current;
     const perioder = innvilgedePerioder
       .filter((periode) => periode.fom && periode.tom)
       .map((periode) => ({
@@ -312,19 +253,27 @@ export function UtenlandsoppholdSoknad({ draftDebouncedMs = 750 }: Props) {
         tom: dayjs(periode.tom).format("YYYY-MM-DD"),
       }));
 
-    const onSuccess = () => {
+    function onSuccess() {
       setNotification({
         message: texts.vedtakFattetNotification,
         alertStatus: "success",
       });
-      setUtkastSavedTime(undefined);
-      debouncedAutoSaveDraft.cancel();
-      deleteInnvilgetDraft.mutate(undefined);
-      deleteDelvisInnvilgetDraft.mutate(undefined);
-      deleteAvslagDraft.mutate(undefined);
-      deleteHenleggelseDraft.mutate(undefined);
+      void submittedDraft?.clearDraft();
+      const deleteDraftByUtfall = {
+        INNVILGET: deleteInnvilgetDraft,
+        DELVIS_INNVILGET: deleteDelvisInnvilgetDraft,
+        AVSLAG: deleteAvslagDraft,
+        HENLAGT: deleteHenleggelseDraft,
+      };
+      for (const [draftUtfall, deleteDraft] of Object.entries(
+        deleteDraftByUtfall,
+      )) {
+        if (draftUtfall !== utfall) {
+          deleteDraft.mutate(undefined);
+        }
+      }
       navigate(`${utenlandsoppholdPath}`);
-    };
+    }
 
     if (utfall === "HENLAGT") {
       mutateHenleggelse(
@@ -640,45 +589,34 @@ export function UtenlandsoppholdSoknad({ draftDebouncedMs = 750 }: Props) {
                 </Box>
               )}
 
-              {valgtUtfall &&
-                (isDraftPending ? (
-                  <Skeleton variant="rounded" height={150} />
-                ) : (
-                  <>
-                    <Textarea
-                      {...register("begrunnelse", {
-                        maxLength: begrunnelseMaxLength,
-                        validate: (begrunnelse) =>
-                          validerBegrunnelse(begrunnelse, erBegrunnelseValgfri),
-                        onChange: (e) => {
-                          debouncedAutoSaveDraft(
-                            e.target.value,
-                            activeDraftSave,
-                          );
-                        },
-                      })}
-                      value={watch("begrunnelse")}
-                      label={
-                        erBegrunnelseValgfri
-                          ? texts.begrunnelse.labelValgfri
-                          : texts.begrunnelse.label
-                      }
-                      description={
-                        valgtUtfall === "HENLAGT"
-                          ? texts.begrunnelse.descriptionHenleggelse
-                          : texts.begrunnelse.description
-                      }
-                      error={errors.begrunnelse?.message}
-                      size="small"
-                      minRows={6}
-                      maxLength={begrunnelseMaxLength}
-                    />
-                    <DraftSaveStatus
-                      isSaveError={activeDraftSave?.isError ?? false}
-                      savedTime={utkastSavedTime}
-                    />
-                  </>
-                ))}
+              {valgtUtfall && (
+                <DraftTextarea
+                  {...register("begrunnelse", {
+                    maxLength: begrunnelseMaxLength,
+                    validate: (begrunnelse) =>
+                      validerBegrunnelse(begrunnelse, erBegrunnelseValgfri),
+                  })}
+                  draftCategory={draftCategoryByUtfall[valgtUtfall]}
+                  draftDebounceMs={draftDebouncedMs}
+                  draftRef={draftRef}
+                  onDraftLoaded={(text) => setValue("begrunnelse", text)}
+                  value={begrunnelse}
+                  label={
+                    erBegrunnelseValgfri
+                      ? texts.begrunnelse.labelValgfri
+                      : texts.begrunnelse.label
+                  }
+                  description={
+                    valgtUtfall === "HENLAGT"
+                      ? texts.begrunnelse.descriptionHenleggelse
+                      : texts.begrunnelse.description
+                  }
+                  error={errors.begrunnelse?.message}
+                  size="small"
+                  minRows={6}
+                  maxLength={begrunnelseMaxLength}
+                />
+              )}
               <div className="flex flex-row gap-4">
                 <Button
                   variant="primary"
