@@ -11,17 +11,14 @@ import { useMeldingTilBehandlerDocument } from "@/hooks/behandlerdialog/document
 import { behandlerNavn } from "@/utils/behandlerUtils";
 import { MeldingsTypeInfo } from "@/sider/behandlerdialog/meldingtilbehandler/MeldingsTypeInfo";
 import { FormProvider, useForm } from "react-hook-form";
-import { useQueryClient } from "@tanstack/react-query";
 import { meldingTypeTexts } from "@/data/behandlerdialog/behandlerdialogTexts";
 import { ButtonRow } from "@/components/Layout";
 import { ForhandsvisningModal } from "@/components/ForhandsvisningModal";
 import { VelgBehandler } from "@/components/behandler/VelgBehandler";
 import { PreviewButton } from "@/sider/behandlerdialog/meldingtilbehandler/PreviewButton";
-import {
-  useDeleteMeldingTilBehandlerDraft,
-  useSaveMeldingTilBehandlerDraft,
-} from "@/data/behandlerdialog/meldingtilbehandlerDraftQueryHooks";
-import { useDebouncedCallback } from "use-debounce";
+import { type MeldingTilBehandlerDraftDTO } from "@/data/behandlerdialog/meldingtilbehandlerDraftQueryHooks";
+import { Draft } from "@/hooks/useDraftQuery";
+import { useAutoSaveDraft } from "@/hooks/useAutoSaveDraft";
 import { DraftSaveStatus } from "@/components/DraftSaveStatus";
 import { SkjemaInnsendingFeil } from "@/components/SkjemaInnsendingFeil";
 
@@ -38,6 +35,7 @@ const texts = {
   velgBehandlerLegend: "Velg behandler som skal motta meldingen",
 };
 
+/** Form values used to compose a message to a behandler. */
 export interface MeldingTilBehandlerSkjemaValues {
   behandlerRef: string;
   meldingType: MeldingType;
@@ -51,12 +49,12 @@ interface Props {
   meldingType?: MeldingType;
 }
 
+/** Composes and sends messages, saving the text and message type as a draft. */
 export function MeldingTilBehandlerSkjema({
   meldingTekst,
   meldingType,
 }: Props) {
   const [displayPreview, setDisplayPreview] = useState(false);
-  const [utkastSavedTime, setUtkastSavedTime] = useState<Date>();
   const [meldingSentTime, setMeldingSentTime] = useState<Date>();
   const [selectedBehandler, setSelectedBehandler] = useState<BehandlerDTO>();
   const { getMeldingTilBehandlerDocument } = useMeldingTilBehandlerDocument();
@@ -76,40 +74,23 @@ export function MeldingTilBehandlerSkjema({
     getValues,
   } = formMethods;
 
-  const queryClient = useQueryClient();
+  const { query, saveDraft, clearDraft, savedTime, isSaveError } =
+    useAutoSaveDraft<MeldingTilBehandlerDraftDTO>(Draft.MELDING_TIL_BEHANDLER);
 
-  const saveDraft = useSaveMeldingTilBehandlerDraft();
-  const deleteDraft = useDeleteMeldingTilBehandlerDraft();
-
-  const debouncedAutoSaveDraft = useDebouncedCallback(
-    (values: MeldingTilBehandlerSkjemaValues) => {
-      const draftPayload = {
-        tekst: values.meldingTekst ?? "",
-        meldingType: values.meldingType,
-      };
-
-      if (!draftPayload.tekst && !draftPayload.meldingType) {
-        return;
-      }
-
-      saveDraft.mutate(draftPayload, {
-        onSuccess: () => {
-          setUtkastSavedTime(new Date());
-        },
-        onError: () => {
-          setUtkastSavedTime(undefined);
-        },
-      });
-    },
-    750,
-  );
+  function autoSaveDraft() {
+    const values = getValues();
+    saveDraft({
+      tekst: values.meldingTekst ?? "",
+      meldingType: values.meldingType || undefined,
+    });
+  }
 
   const meldingTekstErrorMessage =
     errors.meldingTekst &&
     getValues("meldingTekst") === "" &&
     texts.meldingsTekstMissing;
 
-  const submit = (values: MeldingTilBehandlerSkjemaValues) => {
+  function submit(values: MeldingTilBehandlerSkjemaValues) {
     if (!selectedBehandler || !values.meldingType || !values.meldingTekst) {
       return;
     }
@@ -126,36 +107,12 @@ export function MeldingTilBehandlerSkjema({
     meldingTilBehandler.mutate(meldingTilBehandlerDTO, {
       onSuccess: () => {
         setMeldingSentTime(new Date());
-        setUtkastSavedTime(undefined);
         setSelectedBehandler(undefined);
-        debouncedAutoSaveDraft.cancel();
-
-        queryClient.cancelQueries({
-          queryKey: ["draft", "behandlerdialog-meldingtilbehandler"],
-        });
-
-        queryClient.setQueryData(
-          ["draft", "behandlerdialog-meldingtilbehandler"],
-          null,
-        );
-
+        void clearDraft();
         reset();
-
-        deleteDraft.mutate(undefined, {
-          onSettled: () => {
-            queryClient.setQueryData(
-              ["draft", "behandlerdialog-meldingtilbehandler"],
-              null,
-            );
-          },
-        });
       },
     });
-  };
-
-  const MeldingTypeOption = ({ type }: { type: MeldingType }) => (
-    <option value={type}>{meldingTypeTexts[type]}</option>
-  );
+  }
 
   const meldingTypeInput = watch("meldingType");
   const meldingTekstInput = watch("meldingTekst");
@@ -164,7 +121,7 @@ export function MeldingTilBehandlerSkjema({
     <FormProvider {...formMethods}>
       <form
         onSubmit={handleSubmit(submit)}
-        onChange={() => debouncedAutoSaveDraft(getValues())}
+        onChange={autoSaveDraft}
         className={"flex flex-col gap-4"}
       >
         {meldingSentTime && (
@@ -187,13 +144,15 @@ export function MeldingTilBehandlerSkjema({
             error={errors.meldingType && texts.meldingType.missing}
           >
             <option value="">{texts.meldingType.defaultOption}</option>
-            <MeldingTypeOption
-              type={MeldingType.FORESPORSEL_PASIENT_TILLEGGSOPPLYSNINGER}
-            />
-            <MeldingTypeOption
-              type={MeldingType.FORESPORSEL_PASIENT_LEGEERKLARING}
-            />
-            <MeldingTypeOption type={MeldingType.HENVENDELSE_MELDING_FRA_NAV} />
+            {[
+              MeldingType.FORESPORSEL_PASIENT_TILLEGGSOPPLYSNINGER,
+              MeldingType.FORESPORSEL_PASIENT_LEGEERKLARING,
+              MeldingType.HENVENDELSE_MELDING_FRA_NAV,
+            ].map((type) => (
+              <option key={type} value={type}>
+                {meldingTypeTexts[type]}
+              </option>
+            ))}
           </Select>
           {meldingTypeInput && (
             <MeldingsTypeInfo meldingType={meldingTypeInput} />
@@ -225,8 +184,9 @@ export function MeldingTilBehandlerSkjema({
           }
         />
         <DraftSaveStatus
-          isSaveError={saveDraft.isError}
-          savedTime={utkastSavedTime}
+          isLoadError={query.isError}
+          isSaveError={isSaveError}
+          savedTime={savedTime}
         />
         {meldingTilBehandler.isError && (
           <SkjemaInnsendingFeil error={meldingTilBehandler.error} />
