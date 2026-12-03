@@ -13,6 +13,7 @@
   "include": [
     "../server.ts",
     "./**/*.ts",
+    "../shared/**/*.ts",
     "../src/data/unleash/unleash_types.ts"
   ],
   "exclude": ["../test", "../node_modules", "../dist", "../dist-server"]
