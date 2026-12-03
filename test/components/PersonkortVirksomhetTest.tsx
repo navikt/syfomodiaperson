@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { delay, http, HttpResponse } from "msw";
 import { PersonKortVirksomhet } from "@/components/personkort/ledere/PersonKortVirksomhet";
 import { PersonkortLedere } from "@/components/personkort/ledere/PersonkortLedere";
+import { NarmesteLederRelasjonStatus } from "@/data/leder/ledereTypes";
 import {
   EregVirksomhetDTO,
   EregOrganisasjonResponseDTO,
@@ -476,6 +477,157 @@ describe("Personkort virksomhetsinformasjon", () => {
     });
   });
 
+  describe("active and inactive companies", () => {
+    const inactiveOrgnummer = "900000002";
+    const otherActiveOrgnummer = "900000003";
+
+    beforeEach(() => {
+      queryClient.setQueryData(
+        sykmeldingerQueryKeys.sykmeldinger(ARBEIDSTAKER_DEFAULT.personIdent),
+        [],
+      );
+      setVirksomhet([]);
+      setVirksomhet([], inactiveOrgnummer);
+      setVirksomhet([], otherActiveOrgnummer);
+    });
+
+    it("keeps active companies above collapsed history, regardless of newer inactive leaders", async () => {
+      const user = userEvent.setup();
+      const activeLeder = structuredClone(LEDERE_DEFAULT[0]);
+      const inactiveLeder = {
+        ...activeLeder,
+        uuid: "inactive",
+        virksomhetsnummer: inactiveOrgnummer,
+        aktivFom: "2025-01-01",
+        status: NarmesteLederRelasjonStatus.DEAKTIVERT_ARBEIDSFORHOLD,
+      };
+      const newerFormerLeder = {
+        ...activeLeder,
+        uuid: "former",
+        aktivFom: "2024-01-01",
+        arbeidsgiverForskutterer: true,
+        status: NarmesteLederRelasjonStatus.DEAKTIVERT_LEDER,
+      };
+      const ledere = [
+        inactiveLeder,
+        activeLeder,
+        newerFormerLeder,
+        {
+          ...activeLeder,
+          uuid: "other-active",
+          virksomhetsnummer: otherActiveOrgnummer,
+          aktivFom: "2023-01-01",
+        },
+      ];
+      const originalLedere = structuredClone(ledere);
+      queryClient.setQueryData(
+        ledereQueryKeys.ledere(ARBEIDSTAKER_DEFAULT.personIdent),
+        ledere,
+      );
+
+      render(<PersonkortLedere />, { wrapper: queryHookWrapper(queryClient) });
+
+      expect(
+        screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent),
+      ).toEqual([
+        `Virksomhet ${orgnummer}`,
+        `Virksomhet ${otherActiveOrgnummer}`,
+      ]);
+      const activeCard = within(
+        screen.getByRole("region", { name: `Virksomhet ${orgnummer}` }),
+      );
+      expect(
+        activeCard.getByText("Arbeidsgiver forskutterer ikke"),
+      ).toBeDefined();
+      expect(activeCard.getByText("Deaktivert av lederen")).toBeDefined();
+      expect(
+        screen.getByRole("heading", {
+          name: "Virksomheter uten aktiv nærmeste leder (1)",
+        }),
+      ).toBeDefined();
+      const history = within(
+        screen.getByRole("region", {
+          name: "Virksomheter uten aktiv nærmeste leder",
+        }),
+      );
+      const toggle = history.getByRole("button", { name: "Vis mer" });
+      expect(toggle.getAttribute("aria-expanded")).toBe("false");
+      expect(
+        screen.queryByRole("region", {
+          name: `Virksomhet ${inactiveOrgnummer}`,
+        }),
+      ).toBeNull();
+      expect(ledere).toEqual(originalLedere);
+
+      toggle.focus();
+      await user.keyboard("{Enter}");
+
+      expect(toggle.getAttribute("aria-expanded")).toBe("true");
+      expect(
+        screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent),
+      ).toEqual([
+        `Virksomhet ${orgnummer}`,
+        `Virksomhet ${otherActiveOrgnummer}`,
+        `Virksomhet ${inactiveOrgnummer}`,
+      ]);
+      expect(screen.getByText("Arbeidsforholdet er avsluttet")).toBeDefined();
+
+      await user.keyboard(" ");
+
+      expect(toggle.getAttribute("aria-expanded")).toBe("false");
+      expect(
+        screen.queryByRole("region", {
+          name: `Virksomhet ${inactiveOrgnummer}`,
+        }),
+      ).toBeNull();
+    });
+
+    it.each(
+      Object.values(NarmesteLederRelasjonStatus).filter(
+        (status) => status !== NarmesteLederRelasjonStatus.INNMELDT_AKTIV,
+      ),
+    )(
+      "collapses a company with only %s leaders even with active sick leave",
+      async (status) => {
+        const user = userEvent.setup();
+        queryClient.setQueryData(
+          ledereQueryKeys.ledere(ARBEIDSTAKER_DEFAULT.personIdent),
+          [{ ...LEDERE_DEFAULT[0], status }],
+        );
+        const sykmelding = structuredClone(sykmeldingerMock[0]);
+        sykmelding.sykmeldingStatus.arbeidsgiver = {
+          orgnummer,
+          juridiskOrgnummer: orgnummer,
+          orgNavn: VIRKSOMHET_PONTYPANDY.virksomhetsnavn,
+        };
+        queryClient.setQueryData(
+          sykmeldingerQueryKeys.sykmeldinger(ARBEIDSTAKER_DEFAULT.personIdent),
+          [sykmelding],
+        );
+
+        render(<PersonkortLedere />, {
+          wrapper: queryHookWrapper(queryClient),
+        });
+
+        expect(screen.queryByRole("heading", { level: 3 })).toBeNull();
+        expect(screen.queryByText(/Nærmeste leder mangler/)).toBeNull();
+
+        await user.click(
+          within(
+            screen.getByRole("region", {
+              name: "Virksomheter uten aktiv nærmeste leder",
+            }),
+          ).getByRole("button", { name: "Vis mer" }),
+        );
+
+        expect(
+          screen.getByRole("region", { name: `Virksomhet ${orgnummer}` }),
+        ).toBeDefined();
+        expect(screen.getByText("Sykmeldt nå")).toBeDefined();
+      },
+    );
+  });
+
   it.each([true, false])(
     "shows virksomheter from sykmeldinger without a leader (has other leaders: %s)",
     async (hasOtherLeaders) => {
@@ -503,6 +655,11 @@ describe("Personkort virksomhetsinformasjon", () => {
 
       expect(await screen.findByText("IKT-virksomhet")).toBeDefined();
       expect(screen.getByText("Sykmeldt nå")).toBeDefined();
+      expect(
+        screen.queryByRole("region", {
+          name: "Virksomheter uten aktiv nærmeste leder",
+        }),
+      ).toBeNull();
       if (hasOtherLeaders) {
         expect(
           await screen.findByText("Faglig, vitenskap., teknisk tjenesteyting"),
