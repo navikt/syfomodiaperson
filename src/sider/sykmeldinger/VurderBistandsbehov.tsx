@@ -29,7 +29,7 @@ const texts = {
   bistandsbehovTekst: (bistandsbehov: string) =>
     `Felt 8.2 (Melding til Nav): ${bistandsbehov}`,
   annetArbeidPaSikt:
-    "Pasienten kan være aktuell for friskmelding til arbeidsformidling.",
+    "Felt 5.2.2 (Prognose): Jeg antar at pasienten på sikt kan komme i arbeid hos annen arbeidsgiver",
 };
 
 interface Props {
