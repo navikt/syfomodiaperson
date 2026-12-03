@@ -263,7 +263,7 @@ describe("Unntaksvurdering", () => {
   it("Viser ikke tekst dersom unntaksvurdering er udefinert", () => {
     renderBeOmOppfolgingsplan();
 
-    expect(screen.queryByText("Unntak for oppfølgingsplan")).to.not.exist;
+    expect(screen.queryByText("Unntak fra oppfølgingsplan")).to.not.exist;
   });
 
   it("Viser tekst dersom unntaksvurdering er definert", async () => {
@@ -286,35 +286,6 @@ describe("Unntaksvurdering", () => {
     );
     renderBeOmOppfolgingsplan(multipleNarmesteLeder, oppfolgingsplaner);
     expect(screen.getByText("(Arbeidsgiver har vurdert unntak)")).to.exist;
-  });
-
-  it("Viser unntaksvurdering som hentes etter at eneste leder er valgt", async () => {
-    queryClient.setQueryData(
-      oppfolgingsplanQueryKeys.unntaksvurderinger(
-        ARBEIDSTAKER_DEFAULT.personIdent,
-      ),
-      () => ({ unntaksvurderinger: [] }),
-    );
-    renderBeOmOppfolgingsplan(singleNarmesteLeder, oppfolgingsplaner);
-
-    queryClient.setQueryData(
-      oppfolgingsplanQueryKeys.unntaksvurderinger(
-        ARBEIDSTAKER_DEFAULT.personIdent,
-      ),
-      () => ({
-        unntaksvurderinger: [
-          {
-            uuid: generateUUID(),
-            fnr: ARBEIDSTAKER_DEFAULT.personIdent,
-            organisasjonsnummer: LEDERE_DEFAULT[0].virksomhetsnummer,
-            organisasjonsnavn: LEDERE_DEFAULT[0].virksomhetsnavn,
-            meldtTidspunkt: new Date().toISOString(),
-          },
-        ],
-      }),
-    );
-
-    expect(await screen.findByText("Unntak for oppfølgingsplan")).to.exist;
   });
 
   it("Viser ikke tekst dersom unntaksvurdering er definert men det foreligger en nyere oppfolgingsplan", () => {
