@@ -3,33 +3,16 @@ import express from "express";
 import { getValkeyClient } from "./valkey.js";
 import { getVeilederidentFromRequest } from "./authUtils.js";
 import { logger } from "@navikt/pino-logger";
+import { Draft, type DraftCategory } from "../shared/draft.js";
 
 const DRAFT_TTL_SECONDS = 7 * 60 * 60 * 24;
 
-enum Draft {
-  MELDING_TIL_BEHANDLER = "behandlerdialog-meldingtilbehandler",
-  ARBEIDSUFORHET_FORHANDSVARSEL = "arbeidsuforhet-forhandsvarsel",
-  ARBEIDSUFORHET_AVSLAG_UTEN_FORHANDSVARSEL = "arbeidsuforhet-avslag-uten-forhandsvarsel",
-  ARBEIDSUFORHET_AVSLAG = "arbeidsuforhet-avslag",
-  ARBEIDSUFORHET_OPPFYLT = "arbeidsuforhet-oppfylt",
-  KARTLEGGINGSSPORSMAL_VURDERING = "kartleggingssporsmal-vurdering",
-  MANGLENDEMEDVIRKNING_FORHANDSVARSEL = "manglendemedvirkning-forhandsvarsel",
-  AKTIVITETSKRAV_FORHANDSVARSEL = "aktivitetskrav-forhandsvarsel",
-  AKTIVITETSKRAV_UNNTAK = "aktivitetskrav-unntak",
-  AKTIVITETSKRAV_OPPFYLT = "aktivitetskrav-oppfylt",
-  AKTIVITETSKRAV_INNSTILLING_OM_STANS = "aktivitetskrav-innstilling-om-stans",
-  UTENLANDSOPPHOLD_INNVILGET = "utenlandsopphold-innvilget",
-  UTENLANDSOPPHOLD_DELVIS_INNVILGET = "utenlandsopphold-delvis-innvilget",
-  UTENLANDSOPPHOLD_AVSLAG = "utenlandsopphold-avslag",
-  UTENLANDSOPPHOLD_HENLEGGELSE = "utenlandsopphold-henleggelse",
-}
-
 function isValidCategory(category: string): boolean {
-  return Object.values(Draft).includes(category as Draft);
+  return Object.values(Draft).includes(category as DraftCategory);
 }
 
 function toDraftCachekey(
-  category: Draft,
+  category: DraftCategory,
   veilederIdent: string,
   personident: string,
 ): string {
@@ -77,7 +60,7 @@ function getPersonident(req: express.Request): string | undefined {
 
 async function draftKey(
   req: express.Request,
-  category: Draft,
+  category: DraftCategory,
 ): Promise<string | undefined> {
   const personident = getPersonident(req);
   if (!personident) {
@@ -92,6 +75,7 @@ async function draftKey(
   return toDraftCachekey(category, veilederIdent, personident);
 }
 
+/** Registers the supported draft endpoints without exposing Valkey keys. */
 export function setupDraftEndpoints(server: express.Application) {
   server.get(
     "/api/draft/:category",
@@ -104,7 +88,7 @@ export function setupDraftEndpoints(server: express.Application) {
         return res.status(400).send({ message: "Invalid draft category" });
       }
 
-      const key = await draftKey(req, category as Draft);
+      const key = await draftKey(req, category as DraftCategory);
       if (!key) {
         return res
           .status(400)
@@ -150,7 +134,7 @@ export function setupDraftEndpoints(server: express.Application) {
         return res.status(400).send({ message: "Invalid draft category" });
       }
 
-      const key = await draftKey(req, category as Draft);
+      const key = await draftKey(req, category as DraftCategory);
       if (!key) {
         return res
           .status(400)
@@ -180,7 +164,7 @@ export function setupDraftEndpoints(server: express.Application) {
         return res.status(400).send({ message: "Invalid draft category" });
       }
 
-      const key = await draftKey(req, category as Draft);
+      const key = await draftKey(req, category as DraftCategory);
       if (!key) {
         return res
           .status(400)
