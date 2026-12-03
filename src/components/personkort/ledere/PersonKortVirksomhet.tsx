@@ -4,6 +4,7 @@ import {
   Box,
   Heading,
   HGrid,
+  HStack,
   Link,
   List,
   Tag,
@@ -141,103 +142,106 @@ export function PersonKortVirksomhet({
             }
           />
 
-          {adresselinjer.length > 0 && (
-            <VStack gap="space-4">
-              <Heading level="4" size="xsmall">
-                {texts.adresse}
-              </Heading>
-              <div>
-                {adresselinjer.map((linje, index) => (
-                  <BodyShort key={index} size="small">
-                    {linje}
-                  </BodyShort>
-                ))}
-              </div>
-            </VStack>
-          )}
-
-          {(bransjer.length > 0 || isLoading || hasError) && (
-            <VStack gap="space-4">
-              <Heading level="4" size="xsmall">
-                {texts.bransje}
-              </Heading>
-              {bransjer.length === 1 && firstBransje ? (
-                <BodyShort size="small">
-                  {firstBransje.shortName ?? firstBransje.name}
-                </BodyShort>
-              ) : bransjer.length > 1 ? (
-                <List size="small" className="m-0">
-                  {bransjer.map((bransje, index) => (
-                    <List.Item key={`${bransje.code}-${index}`}>
-                      {bransje.shortName ?? bransje.name}
-                    </List.Item>
+          <HStack gap="space-16 space-32" align="start" wrap>
+            {adresselinjer.length > 0 && (
+              <VStack gap="space-4">
+                <Heading level="4" size="xsmall">
+                  {texts.adresse}
+                </Heading>
+                <div>
+                  {adresselinjer.map((linje, index) => (
+                    <BodyShort key={index} size="small">
+                      {linje}
+                    </BodyShort>
                   ))}
-                </List>
-              ) : null}
-              {isLoading && (
-                <BodyShort size="small">{texts.loadingBransje}</BodyShort>
-              )}
-              {hasError && (
-                <BodyShort size="small">{texts.bransjeError}</BodyShort>
-              )}
-              {bransjer.length > 0 && (
-                <Link
-                  href="https://dataportal.ssb.no/classifications/6/codes"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={"max-w-fit"}
-                >
-                  {texts.lesMerOmBransjer}
-                </Link>
-              )}
-            </VStack>
-          )}
+                </div>
+              </VStack>
+            )}
 
-          {(sektorkode ||
-            overordnedeEnheter.isPending ||
-            overordnedeEnheter.isError) && (
+            {(bransjer.length > 0 || isLoading || hasError) && (
+              <VStack gap="space-4">
+                <Heading level="4" size="xsmall">
+                  {texts.bransje}
+                </Heading>
+                {bransjer.length === 1 && firstBransje ? (
+                  <BodyShort size="small">
+                    {firstBransje.shortName ?? firstBransje.name}
+                  </BodyShort>
+                ) : bransjer.length > 1 ? (
+                  <List size="small" className="m-0">
+                    {bransjer.map((bransje, index) => (
+                      <List.Item key={`${bransje.code}-${index}`}>
+                        {bransje.shortName ?? bransje.name}
+                      </List.Item>
+                    ))}
+                  </List>
+                ) : null}
+                {isLoading && (
+                  <BodyShort size="small">{texts.loadingBransje}</BodyShort>
+                )}
+                {hasError && (
+                  <BodyShort size="small">{texts.bransjeError}</BodyShort>
+                )}
+                {bransjer.length > 0 && (
+                  <Link
+                    href="https://dataportal.ssb.no/classifications/6/codes"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={"max-w-fit"}
+                  >
+                    {texts.lesMerOmBransjer}
+                  </Link>
+                )}
+              </VStack>
+            )}
+
+            {(sektorkode ||
+              overordnedeEnheter.isPending ||
+              overordnedeEnheter.isError) && (
+              <VStack gap="space-4">
+                <Heading level="4" size="xsmall">
+                  {texts.sektor}
+                </Heading>
+                {sektorkode && (
+                  <BodyShort size="small">
+                    {sektorkodeNavn ?? sektorkode}
+                  </BodyShort>
+                )}
+                {(overordnedeEnheter.isPending ||
+                  sektorkodeQuery.isFetching) && (
+                  <BodyShort size="small">{texts.sectorLoading}</BodyShort>
+                )}
+                {(overordnedeEnheter.isError || sektorkodeQuery.isError) && (
+                  <BodyShort size="small">{texts.sectorError}</BodyShort>
+                )}
+              </VStack>
+            )}
+
             <VStack gap="space-4">
               <Heading level="4" size="xsmall">
-                {texts.sektor}
+                {texts.arbeidsgiverForskutterer}
               </Heading>
-              {sektorkode && (
-                <BodyShort size="small">
-                  {sektorkodeNavn ?? sektorkode}
-                </BodyShort>
-              )}
-              {(overordnedeEnheter.isPending || sektorkodeQuery.isFetching) && (
-                <BodyShort size="small">{texts.sectorLoading}</BodyShort>
-              )}
-              {(overordnedeEnheter.isError || sektorkodeQuery.isError) && (
-                <BodyShort size="small">{texts.sectorError}</BodyShort>
-              )}
+              <BodyShort size="small">
+                {arbeidsgiverForskuttererToText(arbeidsgiverForskutterer)}
+              </BodyShort>
             </VStack>
-          )}
 
-          <VStack gap="space-4">
-            <Heading level="4" size="xsmall">
-              {texts.arbeidsgiverForskutterer}
-            </Heading>
-            <BodyShort size="small">
-              {arbeidsgiverForskuttererToText(arbeidsgiverForskutterer)}
-            </BodyShort>
-          </VStack>
-
-          {lederHasActiveSykmelding(virksomhetsnummer, sykmeldinger) && (
-            <VStack gap="space-4" align="start">
-              <Heading level="4" size="xsmall">
-                {texts.sykmeldingsstatus}
-              </Heading>
-              <Tag
-                size="small"
-                data-color="info"
-                variant="outline"
-                className="max-w-fit"
-              >
-                {texts.activeSykmelding}
-              </Tag>
-            </VStack>
-          )}
+            {lederHasActiveSykmelding(virksomhetsnummer, sykmeldinger) && (
+              <VStack gap="space-4" align="start">
+                <Heading level="4" size="xsmall">
+                  {texts.sykmeldingsstatus}
+                </Heading>
+                <Tag
+                  size="small"
+                  data-color="info"
+                  variant="outline"
+                  className="max-w-fit"
+                >
+                  {texts.activeSykmelding}
+                </Tag>
+              </VStack>
+            )}
+          </HStack>
 
           {ledere.length > 0 && (
             <VStack gap="space-4">

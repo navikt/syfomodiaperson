@@ -1,6 +1,40 @@
-import { NarmesteLederRelasjonDTO } from "@/data/leder/ledereTypes";
+import {
+  NarmesteLederRelasjonDTO,
+  NarmesteLederRelasjonStatus,
+} from "@/data/leder/ledereTypes";
 import { activeSykmeldingerSentToArbeidsgiver } from "./sykmeldinger/sykmeldingUtils";
 import { SykmeldingOldFormat } from "@/data/sykmelding/types/SykmeldingOldFormat";
+
+/** Returns a copy of the leaders sorted by their start date, newest first. */
+export function sortLeaderListNewestFomDatoFirst(
+  leaderList: NarmesteLederRelasjonDTO[],
+) {
+  return [...leaderList].sort((leder1, leder2) => {
+    return (
+      new Date(leder2.aktivFom).getTime() - new Date(leder1.aktivFom).getTime()
+    );
+  });
+}
+
+export function groupLedereByVirksomhet(ledere: NarmesteLederRelasjonDTO[]) {
+  const virksomheter = new Map<string, NarmesteLederRelasjonDTO[]>();
+  for (const leder of ledere) {
+    const virksomhetLedere = virksomheter.get(leder.virksomhetsnummer);
+    if (virksomhetLedere) {
+      virksomhetLedere.push(leder);
+    } else {
+      virksomheter.set(leder.virksomhetsnummer, [leder]);
+    }
+  }
+  return [...virksomheter.values()];
+}
+
+/** Returns whether at least one leader has an active relation. */
+export function hasActiveLeder(ledere: NarmesteLederRelasjonDTO[]) {
+  return ledere.some(
+    (leder) => leder.status === NarmesteLederRelasjonStatus.INNMELDT_AKTIV,
+  );
+}
 
 export const lederHasActiveSykmelding = (
   lederVirksomhetsnummer: string,

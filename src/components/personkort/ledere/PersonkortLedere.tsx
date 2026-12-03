@@ -1,36 +1,28 @@
 import {
-  ledereWithActiveLedereFirst,
+  groupLedereByVirksomhet,
+  hasActiveLeder,
+  sortLeaderListNewestFomDatoFirst,
   SykmeldingLeder,
   virksomheterWithoutLeder,
 } from "@/utils/ledereUtils";
 import { PersonKortVirksomhet } from "./PersonKortVirksomhet";
-import { NarmesteLederRelasjonDTO } from "@/data/leder/ledereTypes";
+import {
+  NarmesteLederRelasjonDTO,
+  NarmesteLederRelasjonStatus,
+} from "@/data/leder/ledereTypes";
 import { useLedereQuery } from "@/data/leder/ledereQueryHooks";
 import { useGetSykmeldingerQuery } from "@/data/sykmelding/useGetSykmeldingerQuery";
-import { InfoCard } from "@navikt/ds-react";
+import { ExpansionCard, InfoCard } from "@navikt/ds-react";
 import { InformationSquareIcon } from "@navikt/aksel-icons";
 import AppSpinner from "@/components/AppSpinner";
 
 const texts = {
   noLeader:
     "Nærmeste leder mangler. Arbeidsgiveren må melde inn nærmeste leder i Altinn.",
+  inactiveVirksomheter: "Virksomheter uten aktiv nærmeste leder",
 };
 
-function sortLeaderListNewestFomDatoFirst(
-  leaderList: NarmesteLederRelasjonDTO[],
-) {
-  return [...leaderList].sort((l1, l2) => {
-    return new Date(l2.aktivFom).getTime() - new Date(l1.aktivFom).getTime();
-  });
-}
-
-function groupArrayByKey(array: any, key: any) {
-  return array.reduce((rv: any, x: any) => {
-    (rv[x[key]] = rv[x[key]] || []).push(x);
-    return rv;
-  }, {});
-}
-
+/** Displays current companies first and groups companies without active leaders in a collapsed panel. */
 export function PersonkortLedere() {
   const getLedereQuery = useLedereQuery();
   const getSykmeldingerQuery = useGetSykmeldingerQuery();
@@ -39,16 +31,33 @@ export function PersonkortLedere() {
     getLedereQuery.allLedere,
     getSykmeldingerQuery.sykmeldinger,
   );
-  const ledereWithActiveFirst = ledereWithActiveLedereFirst(
-    getLedereQuery.allLedere,
-    getSykmeldingerQuery.sykmeldinger,
+  const virksomheterWithLedere = groupLedereByVirksomhet(
+    sortLeaderListNewestFomDatoFirst(getLedereQuery.allLedere),
   );
+  const activeVirksomheter = virksomheterWithLedere.filter(hasActiveLeder);
+  const inactiveVirksomheter = virksomheterWithLedere.filter(
+    (ledere) => !hasActiveLeder(ledere),
+  );
+  const hasNoLeaders = virksomheterWithLedere.length === 0;
 
-  const virksomhetLederMap = groupArrayByKey(
-    sortLeaderListNewestFomDatoFirst(ledereWithActiveFirst),
-    "virksomhetsnummer",
-  );
-  const hasNoLeaders = Object.keys(virksomhetLederMap).length === 0;
+  function renderVirksomhet(ledere: NarmesteLederRelasjonDTO[]) {
+    const currentLeder =
+      ledere.find(
+        (leder) => leder.status === NarmesteLederRelasjonStatus.INNMELDT_AKTIV,
+      ) ?? ledere[0];
+    if (!currentLeder) return null;
+
+    return (
+      <PersonKortVirksomhet
+        key={currentLeder.virksomhetsnummer}
+        sykmeldinger={getSykmeldingerQuery.sykmeldinger}
+        ledere={ledere}
+        arbeidsgiverForskutterer={currentLeder.arbeidsgiverForskutterer}
+        virksomhetsnavn={currentLeder.virksomhetsnavn}
+        virksomhetsnummer={currentLeder.virksomhetsnummer}
+      />
+    );
+  }
 
   if (getLedereQuery.isLoading || getSykmeldingerQuery.isLoading) {
     return <AppSpinner />;
@@ -63,23 +72,9 @@ export function PersonkortLedere() {
           </InfoCard.Message>
         </InfoCard>
       )}
-      {Object.keys(virksomhetLederMap).map((virksomhetsnummer, idx) => {
-        const ledere: NarmesteLederRelasjonDTO[] =
-          virksomhetLederMap[virksomhetsnummer];
-        const currentLeder = ledere[0];
-        if (!currentLeder) return null;
 
-        return (
-          <PersonKortVirksomhet
-            key={`virksomhetLederMap-${idx}-${virksomhetsnummer}`}
-            sykmeldinger={getSykmeldingerQuery.sykmeldinger}
-            ledere={ledere}
-            arbeidsgiverForskutterer={currentLeder.arbeidsgiverForskutterer}
-            virksomhetsnavn={currentLeder.virksomhetsnavn}
-            virksomhetsnummer={virksomhetsnummer}
-          />
-        );
-      })}
+      {activeVirksomheter.map(renderVirksomhet)}
+
       {virksomheterFromSykmeldinger.map(
         (virksomhet: SykmeldingLeder, idx: number) => {
           return (
@@ -92,6 +87,19 @@ export function PersonkortLedere() {
             />
           );
         },
+      )}
+
+      {inactiveVirksomheter.length > 0 && (
+        <ExpansionCard aria-label={texts.inactiveVirksomheter} size="small">
+          <ExpansionCard.Header>
+            <ExpansionCard.Title as="h2" size="small">
+              {texts.inactiveVirksomheter} ({inactiveVirksomheter.length})
+            </ExpansionCard.Title>
+          </ExpansionCard.Header>
+          <ExpansionCard.Content>
+            {inactiveVirksomheter.map(renderVirksomhet)}
+          </ExpansionCard.Content>
+        </ExpansionCard>
       )}
     </div>
   );
