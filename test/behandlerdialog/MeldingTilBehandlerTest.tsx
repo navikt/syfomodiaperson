@@ -10,7 +10,7 @@ import { ValgtEnhetContext } from "@/context/ValgtEnhetContext";
 import { navEnhet } from "../dialogmote/testData";
 
 import { queryClientWithMockData } from "../testQueryClient";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MeldingTilBehandler } from "@/sider/behandlerdialog/meldingtilbehandler/MeldingTilBehandler";
 import { changeTextInput, clickButton, getTextInput } from "../testUtils";
 import {
@@ -31,11 +31,12 @@ import { OppfolgingstilfellePersonDTO } from "@/data/oppfolgingstilfelle/person/
 import { ISBEHANDLERDIALOG_ROOT } from "@/apiConstants";
 import { http, HttpResponse } from "msw";
 import { mockServer } from "../setup";
+import { Draft, draftQueryKeys } from "@/hooks/useDraftQuery";
 
 let queryClient: QueryClient;
 
-const renderMeldingTilBehandler = () => {
-  render(
+function renderMeldingTilBehandler() {
+  return render(
     <QueryClientProvider client={queryClient}>
       <ValgtEnhetContext.Provider
         value={{ valgtEnhet: navEnhet.id, setValgtEnhet: () => void 0 }}
@@ -44,7 +45,7 @@ const renderMeldingTilBehandler = () => {
       </ValgtEnhetContext.Provider>
     </QueryClientProvider>,
   );
-};
+}
 
 const enMeldingTekst = "En testmelding";
 
@@ -85,6 +86,49 @@ describe("MeldingTilBehandler", () => {
   const selectLabel = "Hvilken meldingstype ønsker du å sende?";
 
   describe("MeldingTilBehandlerSkjema", () => {
+    it("gjenoppretter og mellomlagrer meldingstekst og meldingstype samlet", async () => {
+      const draftKey = draftQueryKeys.draft(
+        Draft.MELDING_TIL_BEHANDLER,
+        ARBEIDSTAKER_DEFAULT.personIdent,
+      );
+      queryClient.removeQueries({ queryKey: draftKey });
+      const saveDraft = vi.fn();
+      mockServer.use(
+        http.get("*/api/draft/behandlerdialog-meldingtilbehandler", () =>
+          HttpResponse.json({
+            tekst: "Lagret melding",
+            meldingType: MeldingType.FORESPORSEL_PASIENT_LEGEERKLARING,
+          }),
+        ),
+        http.put(
+          "*/api/draft/behandlerdialog-meldingtilbehandler",
+          async ({ request }) => {
+            const draft = await request.json();
+            saveDraft(draft);
+            return HttpResponse.json(draft);
+          },
+        ),
+      );
+
+      renderMeldingTilBehandler();
+      const input = await screen.findByDisplayValue("Lagret melding");
+      expect(
+        screen.getByLabelText<HTMLSelectElement>(selectLabel).value,
+      ).to.equal(MeldingType.FORESPORSEL_PASIENT_LEGEERKLARING);
+      fireEvent.change(input, { target: { value: "Endret melding" } });
+      fireEvent.change(screen.getByLabelText(selectLabel), {
+        target: { value: MeldingType.HENVENDELSE_MELDING_FRA_NAV },
+      });
+
+      await waitFor(() =>
+        expect(saveDraft).toHaveBeenCalledExactlyOnceWith({
+          tekst: "Endret melding",
+          meldingType: MeldingType.HENVENDELSE_MELDING_FRA_NAV,
+        }),
+      );
+      expect(await screen.findByText(/Utkast lagret/)).to.exist;
+    });
+
     it("Viser select komponent for valg av meldingstype", () => {
       renderMeldingTilBehandler();
 
@@ -281,6 +325,55 @@ describe("MeldingTilBehandler", () => {
       tekst: enMeldingTekst,
       document: expectedTilleggsopplysningerDocument(enMeldingTekst),
     };
+
+    it("sletter personens utkast etter sending uten å lagre ventende endringer på nytt", async () => {
+      const draftKey = draftQueryKeys.draft(
+        Draft.MELDING_TIL_BEHANDLER,
+        ARBEIDSTAKER_DEFAULT.personIdent,
+      );
+      const savedDraft = {
+        tekst: "Tidligere tekst",
+        meldingType: MeldingType.FORESPORSEL_PASIENT_TILLEGGSOPPLYSNINGER,
+      };
+      queryClient.setQueryData(draftKey, savedDraft);
+      const saveDraft = vi.fn();
+      const deleteDraft = vi.fn();
+      mockServer.use(
+        http.get("*/api/draft/behandlerdialog-meldingtilbehandler", () =>
+          HttpResponse.json(savedDraft),
+        ),
+        http.put(
+          "*/api/draft/behandlerdialog-meldingtilbehandler",
+          async ({ request }) => {
+            saveDraft();
+            return HttpResponse.json(await request.json());
+          },
+        ),
+        http.delete("*/api/draft/behandlerdialog-meldingtilbehandler", () => {
+          deleteDraft();
+          return new HttpResponse(null, { status: 204 });
+        }),
+        http.post(
+          `*${ISBEHANDLERDIALOG_ROOT}/melding`,
+          () => new HttpResponse(null, { status: 200 }),
+        ),
+      );
+      const { unmount } = renderMeldingTilBehandler();
+
+      fireEvent.click(screen.getAllByText("Fastlege:", { exact: false })[0]);
+      fireEvent.change(screen.getByRole("textbox"), {
+        target: { value: "Sendt melding" },
+      });
+      await clickButton("Send til behandler");
+      await screen.findByText(/Meldingen ble sendt/);
+      await waitFor(() => expect(deleteDraft).toHaveBeenCalledOnce());
+      await waitFor(() =>
+        expect(queryClient.getQueryData(draftKey)).to.equal(null),
+      );
+      unmount();
+
+      expect(saveDraft).not.toHaveBeenCalled();
+    });
 
     it("Send foresporsel tilleggsopplysninger med verdier fra skjema", async () => {
       renderMeldingTilBehandler();
