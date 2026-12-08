@@ -9,15 +9,18 @@ import {
 import { useValgtPersonident } from "@/hooks/useValgtBruker";
 import { useSettDialogmoteIkkeAktuell } from "@/sider/dialogmoter/hooks/useSettDialogmoteIkkeAktuell";
 import { SkjemaInnsendingFeil } from "@/components/SkjemaInnsendingFeil";
-import { SubmitHandler, useForm } from "react-hook-form";
+import { useForm } from "react-hook-form";
+import { useRef } from "react";
+import { Draft } from "@/hooks/useDraftQuery";
+import { type DraftHandle } from "@/hooks/useAutoSaveDraft";
+import { DraftTextarea } from "@/components/DraftTextarea";
 import {
-  InfoCard,
   BodyShort,
   Box,
   Button,
+  InfoCard,
   Radio,
   RadioGroup,
-  Textarea,
 } from "@navikt/ds-react";
 import { InformationSquareIcon } from "@navikt/aksel-icons";
 
@@ -39,6 +42,7 @@ interface SkjemaValues {
 }
 
 export default function DialogmoteIkkeAktuellSkjema() {
+  const draftRef = useRef<DraftHandle>(null);
   const personIdent = useValgtPersonident();
   const { isKandidat } = useDialogmotekandidat();
   const settDialogmoteikkeaktuell = useSettDialogmoteIkkeAktuell();
@@ -46,6 +50,7 @@ export default function DialogmoteIkkeAktuellSkjema() {
     register,
     handleSubmit,
     watch,
+    setValue,
     formState: { errors },
   } = useForm<SkjemaValues>();
 
@@ -53,14 +58,19 @@ export default function DialogmoteIkkeAktuellSkjema() {
     return <Navigate to={moteoversiktRoutePath} />;
   }
 
-  const onSubmit: SubmitHandler<SkjemaValues> = (values) => {
+  function onSubmit(values: SkjemaValues) {
+    const draft = draftRef.current;
     const newIkkeAktuell: CreateIkkeAktuellDTO = {
       personIdent: personIdent,
       arsak: values.arsak,
       beskrivelse: values.beskrivelse,
     };
-    settDialogmoteikkeaktuell.mutate(newIkkeAktuell);
-  };
+    settDialogmoteikkeaktuell.mutate(newIkkeAktuell, {
+      onSuccess: () => {
+        void draft?.clearDraft();
+      },
+    });
+  }
 
   return (
     <Box background="default" padding="space-24">
@@ -92,7 +102,10 @@ export default function DialogmoteIkkeAktuellSkjema() {
           ))}
         </RadioGroup>
 
-        <Textarea
+        <DraftTextarea
+          draftCategory={Draft.DIALOGMOTE_IKKE_AKTUELL}
+          draftRef={draftRef}
+          onDraftLoaded={(text) => setValue("beskrivelse", text)}
           className="mb-4"
           size="small"
           label={texts.beskrivelseLabel}

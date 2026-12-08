@@ -1,15 +1,14 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { http, HttpResponse } from "msw";
+import { mockServer } from "../setup";
+import { Draft, draftQueryKeys } from "@/hooks/useDraftQuery";
+import { ISDIALOGMOTE_ROOT, ISDIALOGMOTEKANDIDAT_ROOT } from "@/apiConstants";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { dialogmoteIkkeAktuellRoutePath } from "@/AppRouter";
 import { stubFeatureTogglesApi } from "../stubs/stubUnleash";
 import { arbeidstaker, navEnhet } from "../dialogmote/testData";
-import {
-  changeTextInput,
-  clickButton,
-  getTextInput,
-  getTooLongText,
-} from "../testUtils";
+import { changeTextInput, clickButton, getTooLongText } from "../testUtils";
 import { queryClientWithMockData } from "../testQueryClient";
 import { ValgtEnhetContext } from "@/context/ValgtEnhetContext";
 import { dialogmotekandidatQueryKeys } from "@/data/dialogmotekandidat/dialogmotekandidatQueryHooks";
@@ -38,9 +37,102 @@ describe("DialogmoteikkeaktuellSkjema", () => {
       () => [],
     );
     stubFeatureTogglesApi();
+    mockServer.use(
+      http.get(
+        "*/api/draft/dialogmote-ikkeaktuell",
+        () => new HttpResponse(null, { status: 204 }),
+      ),
+    );
   });
 
   const submitButtonText = "Sett ikke aktuell";
+
+  describe("Mellomlagring", () => {
+    it.each(["Endret beskrivelse", ""])(
+      "gjenoppretter og lagrer beskrivelsen %j uten å velge årsak",
+      async (text) => {
+        const save = vi.fn();
+        mockServer.use(
+          http.get("*/api/draft/dialogmote-ikkeaktuell", () =>
+            HttpResponse.json({ begrunnelse: "Lagret beskrivelse" }),
+          ),
+          http.put(
+            "*/api/draft/dialogmote-ikkeaktuell",
+            async ({ request }) => {
+              const body = await request.json();
+              save(body);
+              return HttpResponse.json(body);
+            },
+          ),
+        );
+
+        renderDialogmoteikkeaktuellSkjema();
+        const input = await screen.findByRole("textbox", {
+          name: "Beskrivelse (valgfri)",
+        });
+        expect(input).to.have.property("value", "Lagret beskrivelse");
+        expect(
+          screen
+            .getAllByRole<HTMLInputElement>("radio")
+            .every((radio) => !radio.checked),
+        ).to.equal(true);
+        await changeTextInput(input, text);
+
+        await waitFor(() =>
+          expect(save).toHaveBeenCalledExactlyOnceWith({ begrunnelse: text }),
+        );
+      },
+    );
+
+    it.each([200, 500])(
+      "sletter utkast bare etter vellykket innsending (HTTP %i)",
+      async (status) => {
+        const deleteDraft = vi.fn();
+        mockServer.use(
+          http.get("*/api/draft/dialogmote-ikkeaktuell", () =>
+            HttpResponse.json({ begrunnelse: "Lagret beskrivelse" }),
+          ),
+          http.delete("*/api/draft/dialogmote-ikkeaktuell", () => {
+            deleteDraft();
+            return new HttpResponse(null, { status: 200 });
+          }),
+          http.post(
+            `*${ISDIALOGMOTEKANDIDAT_ROOT}/ikkeaktuell/personident`,
+            () => new HttpResponse(null, { status }),
+          ),
+          http.post(
+            `*${ISDIALOGMOTE_ROOT}/avvent/lukk`,
+            () => new HttpResponse(null, { status: 200 }),
+          ),
+        );
+
+        renderDialogmoteikkeaktuellSkjema();
+        await screen.findByRole("textbox", { name: "Beskrivelse (valgfri)" });
+        await passSkjemaInput(IkkeAktuellArsak.DIALOGMOTE_AVHOLDT);
+        await clickButton(submitButtonText);
+
+        if (status === 200) {
+          await waitFor(() => expect(deleteDraft).toHaveBeenCalledOnce());
+          await waitFor(() =>
+            expect(
+              queryClient.getQueryData(
+                draftQueryKeys.draft(
+                  Draft.DIALOGMOTE_IKKE_AKTUELL,
+                  ARBEIDSTAKER_DEFAULT.personIdent,
+                ),
+              ),
+            ).to.equal(null),
+          );
+        } else {
+          await screen.findByText(/Det skjedde en uventet feil/);
+          expect(deleteDraft).not.toHaveBeenCalled();
+          expect(
+            screen.getByRole("textbox", { name: "Beskrivelse (valgfri)" }),
+          ).to.have.property("value", "Lagret beskrivelse");
+        }
+      },
+    );
+  });
 
   it("viser informasjonstekster", () => {
     renderDialogmoteikkeaktuellSkjema();
@@ -64,7 +156,9 @@ describe("DialogmoteikkeaktuellSkjema", () => {
     expect(await screen.findByText("Vennligst angi årsak.")).to.not.be.empty;
 
     const tooLongBeskrivelse = getTooLongText(2000);
-    const beskrivelseInput = getTextInput("Beskrivelse (valgfri)");
+    const beskrivelseInput = await screen.findByRole("textbox", {
+      name: "Beskrivelse (valgfri)",
+    });
     await changeTextInput(beskrivelseInput, tooLongBeskrivelse);
     const maxLengthErrorMsg = "1 tegn for mye";
     expect(screen.getAllByText(maxLengthErrorMsg)).to.not.be.empty;
@@ -154,7 +248,9 @@ const passSkjemaInput = async (
   fireEvent.click(arsakRadioButton);
 
   if (beskrivelse) {
-    const beskrivelseInput = getTextInput("Beskrivelse (valgfri)");
+    const beskrivelseInput = await screen.findByRole("textbox", {
+      name: "Beskrivelse (valgfri)",
+    });
     await changeTextInput(beskrivelseInput, beskrivelse);
   }
 };

@@ -1,15 +1,14 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { http, HttpResponse } from "msw";
+import { mockServer } from "../setup";
+import { Draft, draftQueryKeys } from "@/hooks/useDraftQuery";
+import { ISDIALOGMOTE_ROOT, ISDIALOGMOTEKANDIDAT_ROOT } from "@/apiConstants";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { dialogmoteUnntakRoutePath } from "@/AppRouter";
 import { stubFeatureTogglesApi } from "../stubs/stubUnleash";
 import { arbeidstaker, navEnhet } from "../dialogmote/testData";
-import {
-  changeTextInput,
-  clickButton,
-  getTextInput,
-  getTooLongText,
-} from "../testUtils";
+import { changeTextInput, clickButton, getTooLongText } from "../testUtils";
 import { queryClientWithMockData } from "../testQueryClient";
 import { ValgtEnhetContext } from "@/context/ValgtEnhetContext";
 import DialogmoteunntakSkjema, {
@@ -41,9 +40,103 @@ describe("DialogmoteunntakSkjema", () => {
       () => [],
     );
     stubFeatureTogglesApi();
+    mockServer.use(
+      http.get(
+        "*/api/draft/dialogmote-unntak",
+        () => new HttpResponse(null, { status: 204 }),
+      ),
+    );
   });
 
   const submitButtonText = "Sett unntak";
+
+  describe("Mellomlagring", () => {
+    it.each(["Endret beskrivelse", ""])(
+      "gjenoppretter og lagrer beskrivelsen %j uten å velge årsak",
+      async (text) => {
+        const save = vi.fn();
+        mockServer.use(
+          http.get("*/api/draft/dialogmote-unntak", () =>
+            HttpResponse.json({ begrunnelse: "Lagret beskrivelse" }),
+          ),
+          http.put("*/api/draft/dialogmote-unntak", async ({ request }) => {
+            const body = await request.json();
+            save(body);
+            return HttpResponse.json(body);
+          }),
+        );
+
+        renderDialogmoteunntakSkjema();
+        const input = await screen.findByRole("textbox", {
+          name: unntakSkjemaTexts.beskrivelseLabel,
+        });
+        expect(input).to.have.property("value", "Lagret beskrivelse");
+        expect(
+          screen
+            .getAllByRole<HTMLInputElement>("radio")
+            .every((radio) => !radio.checked),
+        ).to.equal(true);
+        await changeTextInput(input, text);
+
+        await waitFor(() =>
+          expect(save).toHaveBeenCalledExactlyOnceWith({ begrunnelse: text }),
+        );
+      },
+    );
+
+    it.each([200, 500])(
+      "sletter utkast bare etter vellykket innsending (HTTP %i)",
+      async (status) => {
+        const deleteDraft = vi.fn();
+        mockServer.use(
+          http.get("*/api/draft/dialogmote-unntak", () =>
+            HttpResponse.json({ begrunnelse: "Lagret beskrivelse" }),
+          ),
+          http.delete("*/api/draft/dialogmote-unntak", () => {
+            deleteDraft();
+            return new HttpResponse(null, { status: 200 });
+          }),
+          http.post(
+            `*${ISDIALOGMOTEKANDIDAT_ROOT}/unntak/personident`,
+            () => new HttpResponse(null, { status }),
+          ),
+          http.post(
+            `*${ISDIALOGMOTE_ROOT}/avvent/lukk`,
+            () => new HttpResponse(null, { status: 200 }),
+          ),
+        );
+
+        renderDialogmoteunntakSkjema();
+        await screen.findByRole("textbox", {
+          name: unntakSkjemaTexts.beskrivelseLabel,
+        });
+        await passSkjemaInput(
+          ValidUnntakArsak.FORVENTET_FRISKMELDING_INNEN_28UKER,
+        );
+        await clickButton(submitButtonText);
+
+        if (status === 200) {
+          await waitFor(() => expect(deleteDraft).toHaveBeenCalledOnce());
+          expect(
+            queryClient.getQueryData(
+              draftQueryKeys.draft(
+                Draft.DIALOGMOTE_UNNTAK,
+                ARBEIDSTAKER_DEFAULT.personIdent,
+              ),
+            ),
+          ).to.equal(null);
+        } else {
+          await screen.findByText(/Det skjedde en uventet feil/);
+          expect(deleteDraft).not.toHaveBeenCalled();
+          expect(
+            await screen.findByRole("textbox", {
+              name: unntakSkjemaTexts.beskrivelseLabel,
+            }),
+          ).to.have.property("value", "Lagret beskrivelse");
+        }
+      },
+    );
+  });
 
   it("viser informasjonstekster", () => {
     renderDialogmoteunntakSkjema();
@@ -62,7 +155,9 @@ describe("DialogmoteunntakSkjema", () => {
     const tooLongBeskrivelse = getTooLongText(
       dialogmoteunntakSkjemaBeskrivelseMaxLength,
     );
-    const beskrivelseInput = getTextInput(unntakSkjemaTexts.beskrivelseLabel);
+    const beskrivelseInput = await screen.findByRole("textbox", {
+      name: unntakSkjemaTexts.beskrivelseLabel,
+    });
     await changeTextInput(beskrivelseInput, tooLongBeskrivelse);
     const maxLengthErrorMsg = "1 tegn for mye";
     expect(screen.getAllByText(maxLengthErrorMsg)).to.not.be.empty;
@@ -157,7 +252,9 @@ const passSkjemaInput = async (
   fireEvent.click(arsakRadioButton);
 
   if (beskrivelse) {
-    const beskrivelseInput = getTextInput(unntakSkjemaTexts.beskrivelseLabel);
+    const beskrivelseInput = await screen.findByRole("textbox", {
+      name: unntakSkjemaTexts.beskrivelseLabel,
+    });
     await changeTextInput(beskrivelseInput, beskrivelse);
   }
 };

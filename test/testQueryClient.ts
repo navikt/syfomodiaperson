@@ -177,6 +177,9 @@ export const queryClientWithMockData = (): QueryClient => {
     () => [],
   );
   const draftCategories = [
+    "dialogmote-unntak",
+    "dialogmote-ikkeaktuell",
+    "senoppfolging-vurdering",
     "behandlerdialog-meldingtilbehandler",
     "aktivitetskrav-forhandsvarsel",
     "aktivitetskrav-unntak",

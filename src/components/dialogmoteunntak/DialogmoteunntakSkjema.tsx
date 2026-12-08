@@ -9,15 +9,18 @@ import {
 import { useValgtPersonident } from "@/hooks/useValgtBruker";
 import { useSettDialogmoteunntak } from "@/data/dialogmotekandidat/useSettDialogmoteunntak";
 import { SkjemaInnsendingFeil } from "@/components/SkjemaInnsendingFeil";
-import { SubmitHandler, useForm } from "react-hook-form";
+import { useForm } from "react-hook-form";
+import { useRef } from "react";
+import { Draft } from "@/hooks/useDraftQuery";
+import { type DraftHandle } from "@/hooks/useAutoSaveDraft";
+import { DraftTextarea } from "@/components/DraftTextarea";
 import {
-  InfoCard,
   BodyLong,
   Box,
   Button,
+  InfoCard,
   Radio,
   RadioGroup,
-  Textarea,
 } from "@navikt/ds-react";
 import { InformationSquareIcon } from "@navikt/aksel-icons";
 
@@ -39,6 +42,7 @@ export interface DialogmoteunntakSkjemaValues {
 }
 
 export default function DialogmoteunntakSkjema() {
+  const draftRef = useRef<DraftHandle>(null);
   const personIdent = useValgtPersonident();
   const { isKandidat } = useDialogmotekandidat();
   const settDialogmoteunntak = useSettDialogmoteunntak();
@@ -46,6 +50,7 @@ export default function DialogmoteunntakSkjema() {
     register,
     handleSubmit,
     watch,
+    setValue,
     formState: { errors },
   } = useForm<DialogmoteunntakSkjemaValues>();
 
@@ -53,14 +58,19 @@ export default function DialogmoteunntakSkjema() {
     return <Navigate to={moteoversiktRoutePath} />;
   }
 
-  const onSubmit: SubmitHandler<DialogmoteunntakSkjemaValues> = (values) => {
+  function onSubmit(values: DialogmoteunntakSkjemaValues) {
+    const draft = draftRef.current;
     const newUnntak: CreateUnntakDTO = {
       personIdent: personIdent,
       arsak: values.arsak,
       beskrivelse: values.beskrivelse,
     };
-    settDialogmoteunntak.mutate(newUnntak);
-  };
+    settDialogmoteunntak.mutate(newUnntak, {
+      onSuccess: () => {
+        void draft?.clearDraft();
+      },
+    });
+  }
 
   return (
     <Box background="default" padding="space-24">
@@ -93,7 +103,10 @@ export default function DialogmoteunntakSkjema() {
             </Radio>
           ))}
         </RadioGroup>
-        <Textarea
+        <DraftTextarea
+          draftCategory={Draft.DIALOGMOTE_UNNTAK}
+          draftRef={draftRef}
+          onDraftLoaded={(text) => setValue("beskrivelse", text)}
           className="mb-4"
           label={texts.beskrivelseLabel}
           size="small"
