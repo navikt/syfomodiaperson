@@ -10,7 +10,7 @@ import {
 } from "@/sider/arbeidsuforhet/data/arbeidsuforhetTypes";
 import { getSendForhandsvarselDocument } from "./documents";
 import { queryClientWithMockData } from "../testQueryClient";
-import { changeTextInput, clickButton, getTextInput } from "../testUtils";
+import { changeTextInput, clickButton } from "../testUtils";
 import { getForhandsvarselFrist } from "@/utils/forhandsvarselUtils";
 import { renderArbeidsuforhetSide } from "./arbeidsuforhetTestUtils";
 import { arbeidsuforhetPath } from "@/AppRouter";
@@ -44,7 +44,9 @@ describe("Forhandsvarselskjema arbeidsuforhet", () => {
     it("Gives error when trying to send forhandsvarsel with no begrunnelse", async () => {
       renderForhandsvarselSkjema();
       const begrunnelseLabel = "Begrunnelse (obligatorisk)";
-      const beskrivelseInput = getTextInput(begrunnelseLabel);
+      const beskrivelseInput = await screen.findByRole("textbox", {
+        name: begrunnelseLabel,
+      });
       await changeTextInput(beskrivelseInput, "");
 
       await clickButton("Send");
@@ -64,10 +66,13 @@ describe("Forhandsvarselskjema arbeidsuforhet", () => {
         }),
       ).to.exist;
 
-      expect(screen.getByRole("textbox", { name: begrunnelseLabel })).to.exist;
+      expect(await screen.findByRole("textbox", { name: begrunnelseLabel })).to
+        .exist;
       expect(screen.getByText("Forhåndsvisning")).to.exist;
 
-      const beskrivelseInput = getTextInput(begrunnelseLabel);
+      const beskrivelseInput = await screen.findByRole("textbox", {
+        name: begrunnelseLabel,
+      });
       await changeTextInput(beskrivelseInput, begrunnelse);
 
       await clickButton("Send");
@@ -101,7 +106,9 @@ describe("Forhandsvarselskjema arbeidsuforhet", () => {
       stubArbeidsuforhetForhandsvarselApi();
       const begrunnelseLabel = "Begrunnelse (obligatorisk)";
 
-      const begrunnelseInput = getTextInput(begrunnelseLabel);
+      const begrunnelseInput = await screen.findByRole("textbox", {
+        name: begrunnelseLabel,
+      });
       await changeTextInput(begrunnelseInput, begrunnelse);
       await clickButton("Forhåndsvisning");
 
@@ -128,7 +135,9 @@ describe("Forhandsvarselskjema arbeidsuforhet", () => {
       stubArbeidsuforhetForhandsvarselApi();
       const begrunnelseLabel = "Begrunnelse (obligatorisk)";
       const customFrist = addWeeks(new Date(), 5);
-      const beskrivelseInput = getTextInput(begrunnelseLabel);
+      const beskrivelseInput = await screen.findByRole("textbox", {
+        name: begrunnelseLabel,
+      });
       await changeTextInput(beskrivelseInput, begrunnelse);
 
       const datepickerInput = screen.getByRole("textbox", {

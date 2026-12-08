@@ -1,13 +1,5 @@
-import { useState } from "react";
-import {
-  Box,
-  Button,
-  Heading,
-  HelpText,
-  Label,
-  List,
-  Textarea,
-} from "@navikt/ds-react";
+import { useRef } from "react";
+import { Box, Button, Heading, HelpText, Label, List } from "@navikt/ds-react";
 import { useController, useForm } from "react-hook-form";
 import { useArbeidsuforhetVurderingDocument } from "@/sider/arbeidsuforhet/hooks/useArbeidsuforhetVurderingDocument";
 import { Forhandsvisning } from "@/components/Forhandsvisning";
@@ -24,13 +16,9 @@ import { Link, useNavigate } from "react-router-dom";
 import BoundedDatePicker from "@/components/BoundedDatePicker";
 import { addWeeks, toDateOnly } from "@/utils/datoUtils";
 import dayjs from "dayjs";
-import { useDebouncedCallback } from "use-debounce";
-import {
-  DraftTextDTO,
-  useDeleteDraft,
-  useSaveDraft,
-} from "@/hooks/useDraftQuery";
-import { DraftSaveStatus } from "@/components/DraftSaveStatus";
+import { Draft } from "@/hooks/useDraftQuery";
+import { type DraftHandle } from "@/hooks/useAutoSaveDraft";
+import { DraftTextarea } from "@/components/DraftTextarea";
 
 const texts = {
   title: "Send forhåndsvarsel",
@@ -64,49 +52,27 @@ interface SkjemaValues {
   fristDato: Date;
 }
 
-interface Props {
-  begrunnelseUtkast?: string;
-}
-
-export default function SendForhandsvarselSkjema({ begrunnelseUtkast }: Props) {
+/** Composes a forhandsvarsel for arbeidsuforhet. */
+export default function SendForhandsvarselSkjema() {
   const navigate = useNavigate();
   const { setNotification } = useNotification();
   const sendForhandsvarsel = useSaveVurderingArbeidsuforhet();
-  const [utkastSavedTime, setUtkastSavedTime] = useState<Date>();
+  const draftRef = useRef<DraftHandle>(null);
   const {
     register,
     watch,
     formState: { errors },
     handleSubmit,
     control,
+    setValue,
   } = useForm<SkjemaValues>({
     defaultValues: {
-      begrunnelse: begrunnelseUtkast ?? texts.defaultTextareaValue,
+      begrunnelse: texts.defaultTextareaValue,
       fristDato: forhandsvarselFrist,
     },
     mode: "onChange",
   });
   const { getForhandsvarselDocument } = useArbeidsuforhetVurderingDocument();
-
-  const CATEGORY = "arbeidsuforhet-forhandsvarsel";
-  const saveDraft = useSaveDraft<DraftTextDTO>(CATEGORY);
-  const deleteDraft = useDeleteDraft(CATEGORY);
-
-  const debouncedAutoSaveDraft = useDebouncedCallback((tekst: string) => {
-    if (!tekst) {
-      return;
-    }
-    const draftPayload = { begrunnelse: tekst };
-
-    saveDraft.mutate(draftPayload, {
-      onSuccess: () => {
-        setUtkastSavedTime(new Date());
-      },
-      onError: () => {
-        setUtkastSavedTime(undefined);
-      },
-    });
-  }, 750);
 
   const threeWeeks = toDateOnly(addWeeks(new Date(), 3));
   const sixWeeks = toDateOnly(addWeeks(new Date(), 6));
@@ -121,7 +87,8 @@ export default function SendForhandsvarselSkjema({ begrunnelseUtkast }: Props) {
     },
   });
 
-  const submit = (values: SkjemaValues) => {
+  function submit(values: SkjemaValues) {
+    const draft = draftRef.current;
     const fristDate = values.fristDato ?? forhandsvarselFrist;
     const forhandsvarselRequestDTO: Forhandsvarsel = {
       type: VurderingType.FORHANDSVARSEL,
@@ -134,9 +101,7 @@ export default function SendForhandsvarselSkjema({ begrunnelseUtkast }: Props) {
     };
     sendForhandsvarsel.mutate(forhandsvarselRequestDTO, {
       onSuccess: () => {
-        setUtkastSavedTime(undefined);
-        debouncedAutoSaveDraft.cancel();
-        deleteDraft.mutate(undefined);
+        void draft?.clearDraft();
         setNotification({
           message: texts.forhandsvarselSendt,
           alertStatus: "success",
@@ -144,7 +109,7 @@ export default function SendForhandsvarselSkjema({ begrunnelseUtkast }: Props) {
         navigate(arbeidsuforhetPath);
       },
     });
-  };
+  }
 
   return (
     <Box background="default" padding="space-24" className="mb-2">
@@ -176,16 +141,16 @@ export default function SendForhandsvarselSkjema({ begrunnelseUtkast }: Props) {
             ))}
           </List>
         </Box>
-        <Textarea
+        <DraftTextarea
+          draftCategory={Draft.ARBEIDSUFORHET_FORHANDSVARSEL}
+          draftRef={draftRef}
+          onDraftLoaded={(text) => setValue("begrunnelse", text)}
           className="mb-8 mt-8"
           {...register("begrunnelse", {
             maxLength: begrunnelseMaxLength,
             required: texts.missingBeskrivelse,
             validate: (value) =>
               value !== texts.defaultTextareaValue || texts.missingBeskrivelse,
-            onChange: (e) => {
-              debouncedAutoSaveDraft(e.target.value);
-            },
           })}
           value={watch("begrunnelse")}
           label={texts.beskrivelseLabel}
@@ -194,10 +159,6 @@ export default function SendForhandsvarselSkjema({ begrunnelseUtkast }: Props) {
           size="small"
           minRows={6}
           maxLength={begrunnelseMaxLength}
-        />
-        <DraftSaveStatus
-          isSaveError={saveDraft.isError}
-          savedTime={utkastSavedTime}
         />
         {sendForhandsvarsel.isError && (
           <SkjemaInnsendingFeil error={sendForhandsvarsel.error} />

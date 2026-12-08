@@ -127,7 +127,9 @@ describe("VurderAktivitetskrav", () => {
 
       await clickTab(tabTexts["OPPFYLT"]);
       const tooLongBeskrivelse = getTooLongText(1000);
-      const beskrivelseInput = getTextInput("Begrunnelse");
+      const beskrivelseInput = await screen.findByRole("textbox", {
+        name: "Begrunnelse",
+      });
       await changeTextInput(beskrivelseInput, tooLongBeskrivelse);
       await clickButton("Lagre");
 
@@ -144,7 +146,9 @@ describe("VurderAktivitetskrav", () => {
 
       const arsakRadioButton = screen.getByText("Friskmeldt");
       fireEvent.click(arsakRadioButton);
-      const beskrivelseInput = getTextInput("Begrunnelse");
+      const beskrivelseInput = await screen.findByRole("textbox", {
+        name: "Begrunnelse",
+      });
       await changeTextInput(beskrivelseInput, enLangBeskrivelse);
       await clickButton("Lagre");
 

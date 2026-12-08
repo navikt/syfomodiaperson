@@ -15,6 +15,8 @@ import { addWeeks, formatShortDateOrUndefined } from "@/utils/datoUtils";
 import { renderArbeidsuforhetSide } from "../arbeidsuforhetTestUtils";
 import { createForhandsvarsel } from "../arbeidsuforhetTestData";
 import dayjs from "dayjs";
+import { Draft, draftQueryKeys } from "@/hooks/useDraftQuery";
+import { ARBEIDSTAKER_DEFAULT } from "@/mocks/common/mockConstants";
 
 let queryClient: QueryClient;
 
@@ -24,12 +26,18 @@ const sisteForhandsvarsel = createForhandsvarsel({
 });
 
 const renderAvslagForm = (begrunnelseUtkast?: string) => {
+  if (begrunnelseUtkast !== undefined) {
+    queryClient.setQueryData(
+      draftQueryKeys.draft(
+        Draft.ARBEIDSUFORHET_AVSLAG,
+        ARBEIDSTAKER_DEFAULT.personIdent,
+      ),
+      { begrunnelse: begrunnelseUtkast },
+    );
+  }
   renderArbeidsuforhetSide(
     queryClient,
-    <AvslagForm
-      sisteVurdering={sisteForhandsvarsel}
-      begrunnelseUtkast={begrunnelseUtkast}
-    />,
+    <AvslagForm sisteVurdering={sisteForhandsvarsel} />,
     arbeidsuforhetOppfyltPath,
     [arbeidsuforhetOppfyltPath],
   );
@@ -41,7 +49,7 @@ describe("AvslagForm", () => {
   });
 
   describe("Form components", () => {
-    it("shows date picker, textarea, and buttons", () => {
+    it("shows date picker, textarea, and buttons", async () => {
       const begrunnelseLabel = "Begrunnelse (obligatorisk)";
 
       renderAvslagForm();
@@ -53,7 +61,9 @@ describe("AvslagForm", () => {
       ).to.exist;
       expect(screen.getByText("Innstillingen gjelder fra")).to.exist;
       expect(
-        screen.getByText("Skriv kort hvilke opplysninger", { exact: false }),
+        await screen.findByText("Skriv kort hvilke opplysninger", {
+          exact: false,
+        }),
       ).to.exist;
       expect(
         screen.getByText("friskmelding til arbeidsformidling:", {
@@ -89,15 +99,16 @@ describe("AvslagForm", () => {
   });
 
   describe("Mellomlagring", () => {
-    it("prefills begrunnelse from draft", () => {
+    it("prefills begrunnelse from draft", async () => {
       const utkast = "Mellomlagret begrunnelse";
 
       renderAvslagForm(utkast);
 
-      expect(getTextInput("Begrunnelse (obligatorisk)")).to.have.property(
-        "value",
-        utkast,
-      );
+      expect(
+        await screen.findByRole("textbox", {
+          name: "Begrunnelse (obligatorisk)",
+        }),
+      ).to.have.property("value", utkast);
     });
   });
 
@@ -118,7 +129,9 @@ describe("AvslagForm", () => {
       const fristDate = new Date(Date.now());
       const dateLabel = "Innstillingen gjelder fra";
       const dateInput = getTextInput(dateLabel);
-      const begrunnelseInput = getTextInput(begrunnelseLabel);
+      const begrunnelseInput = await screen.findByRole("textbox", {
+        name: begrunnelseLabel,
+      });
 
       await changeTextInput(
         dateInput,
@@ -154,7 +167,9 @@ describe("AvslagForm", () => {
       const fristDate = new Date(Date.now());
       const dateLabel = "Innstillingen gjelder fra";
       const dateInput = getTextInput(dateLabel);
-      const begrunnelseInput = getTextInput(begrunnelseLabel);
+      const begrunnelseInput = await screen.findByRole("textbox", {
+        name: begrunnelseLabel,
+      });
 
       await changeTextInput(
         dateInput,

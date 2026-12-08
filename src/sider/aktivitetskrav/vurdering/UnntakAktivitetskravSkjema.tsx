@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef } from "react";
 import {
   AktivitetskravStatus,
   CreateAktivitetskravVurderingDTO,
@@ -15,16 +15,12 @@ import {
 } from "@/sider/aktivitetskrav/vurdering/vurderAktivitetskravSkjemaTypes";
 import { SkjemaFieldContainer } from "@/sider/aktivitetskrav/vurdering/SkjemaFieldContainer";
 import { useForm } from "react-hook-form";
-import { Button, Radio, RadioGroup, Textarea } from "@navikt/ds-react";
+import { Button, Radio, RadioGroup } from "@navikt/ds-react";
 import { useAktivitetskravNotificationAlert } from "@/sider/aktivitetskrav/useAktivitetskravNotificationAlert";
 import { useAktivitetskravVurderingDocument } from "@/hooks/aktivitetskrav/useAktivitetskravVurderingDocument";
-import { useDebouncedCallback } from "use-debounce";
-import {
-  DraftTextDTO,
-  useDeleteDraft,
-  useSaveDraft,
-} from "@/hooks/useDraftQuery";
-import { DraftSaveStatus } from "@/components/DraftSaveStatus";
+import { Draft } from "@/hooks/useDraftQuery";
+import { type DraftHandle } from "@/hooks/useAutoSaveDraft";
+import { DraftTextarea } from "@/components/DraftTextarea";
 
 const texts = {
   title: "Sett unntak fra aktivitetskravet",
@@ -43,41 +39,27 @@ export interface UnntakAktivitetskravSkjemaValues extends AktivitetskravSkjemaVa
   arsak: UnntakVurderingArsak;
 }
 
-const CATEGORY = "aktivitetskrav-unntak";
-
+/** Records an unntak from aktivitetskravet. */
 export function UnntakAktivitetskravSkjema({
   aktivitetskravUuid,
-  begrunnelseUtkast,
 }: VurderAktivitetskravSkjemaProps) {
-  const [utkastSavedTime, setUtkastSavedTime] = useState<Date>();
+  const draftRef = useRef<DraftHandle>(null);
   const {
     register,
     watch,
     formState: { errors },
     handleSubmit,
     reset,
+    setValue,
   } = useForm<UnntakAktivitetskravSkjemaValues>({
-    defaultValues: { begrunnelse: begrunnelseUtkast ?? "", arsak: undefined },
+    defaultValues: { begrunnelse: "", arsak: undefined },
   });
   const vurderAktivitetskrav = useVurderAktivitetskrav(aktivitetskravUuid);
   const { getVurderingDocument } = useAktivitetskravVurderingDocument();
   const { displayNotification } = useAktivitetskravNotificationAlert();
 
-  const saveDraft = useSaveDraft<DraftTextDTO>(CATEGORY);
-  const deleteDraft = useDeleteDraft(CATEGORY);
-
-  const debouncedAutoSaveDraft = useDebouncedCallback((tekst: string) => {
-    if (!tekst) return;
-    saveDraft.mutate(
-      { begrunnelse: tekst },
-      {
-        onSuccess: () => setUtkastSavedTime(new Date()),
-        onError: () => setUtkastSavedTime(undefined),
-      },
-    );
-  }, 750);
-
-  const submit = (values: UnntakAktivitetskravSkjemaValues) => {
+  function submit(values: UnntakAktivitetskravSkjemaValues) {
+    const draft = draftRef.current;
     const status = AktivitetskravStatus.UNNTAK;
     const { begrunnelse, arsak } = values;
     const createAktivitetskravVurderingDTO: CreateAktivitetskravVurderingDTO = {
@@ -92,14 +74,12 @@ export function UnntakAktivitetskravSkjema({
     };
     vurderAktivitetskrav.mutate(createAktivitetskravVurderingDTO, {
       onSuccess: () => {
-        setUtkastSavedTime(undefined);
-        debouncedAutoSaveDraft.cancel();
-        deleteDraft.mutate(undefined);
+        void draft?.clearDraft();
         reset();
         displayNotification(status);
       },
     });
-  };
+  }
 
   return (
     <form onSubmit={handleSubmit(submit)}>
@@ -123,11 +103,13 @@ export function UnntakAktivitetskravSkjema({
             ),
           )}
         </RadioGroup>
-        <Textarea
+        <DraftTextarea
+          draftCategory={Draft.AKTIVITETSKRAV_UNNTAK}
+          draftRef={draftRef}
+          onDraftLoaded={(text) => setValue("begrunnelse", text)}
           {...register("begrunnelse", {
             maxLength: begrunnelseMaxLength,
             required: true,
-            onChange: (e) => debouncedAutoSaveDraft(e.target.value),
           })}
           error={errors.begrunnelse && texts.missingBegrunnelse}
           value={watch("begrunnelse")}
@@ -141,10 +123,6 @@ export function UnntakAktivitetskravSkjema({
       {vurderAktivitetskrav.isError && (
         <SkjemaInnsendingFeil error={vurderAktivitetskrav.error} />
       )}
-      <DraftSaveStatus
-        isSaveError={saveDraft.isError}
-        savedTime={utkastSavedTime}
-      />
       <Button loading={vurderAktivitetskrav.isPending} type="submit">
         {texts.lagre}
       </Button>

@@ -11,7 +11,7 @@ import { createForhandsvarsel } from "./arbeidsuforhetTestData";
 import { arbeidsuforhetOppfyltPath } from "@/AppRouter";
 import { renderArbeidsuforhetSide } from "./arbeidsuforhetTestUtils";
 import OppfyltForm from "@/sider/arbeidsuforhet/oppfylt/OppfyltForm";
-import { changeTextInput, clickButton, getTextInput } from "../testUtils";
+import { changeTextInput, clickButton } from "../testUtils";
 import {
   getOppfyltDocument,
   getOppfyltEtterForhandsvarselDocument,
@@ -48,12 +48,12 @@ describe("OppfyltSide", () => {
     expect(await screen.findByText("Vennligst angi begrunnelse")).to.exist;
   });
 
-  it("shows textarea and buttons", () => {
+  it("shows textarea and buttons", async () => {
     const begrunnelseLabel = "Begrunnelse (obligatorisk)";
 
     renderOppfyltForm();
 
-    expect(screen.getByText(begrunnelseLabel)).to.exist;
+    expect(await screen.findByText(begrunnelseLabel)).to.exist;
     expect(
       screen.getByText(
         "Åpne forhåndsvisning for å se vurderingen. Når du trykker Lagre journalføres vurderingen automatisk.",
@@ -73,7 +73,9 @@ describe("OppfyltSide", () => {
     const begrunnelse = "Dette er en begrunnelse!";
     renderOppfyltForm();
     const begrunnelseLabel = "Begrunnelse (obligatorisk)";
-    const begrunnelseInput = getTextInput(begrunnelseLabel);
+    const begrunnelseInput = await screen.findByRole("textbox", {
+      name: begrunnelseLabel,
+    });
 
     await changeTextInput(begrunnelseInput, begrunnelse);
     await clickButton("Forhåndsvisning");
@@ -150,7 +152,9 @@ describe("OppfyltSide", () => {
       const begrunnelse = "Dette er en begrunnelse!";
       renderOppfyltForm();
       const begrunnelseLabel = "Begrunnelse (obligatorisk)";
-      const begrunnelseInput = getTextInput(begrunnelseLabel);
+      const begrunnelseInput = await screen.findByRole("textbox", {
+        name: begrunnelseLabel,
+      });
 
       await changeTextInput(begrunnelseInput, begrunnelse);
       await clickButton("Forhåndsvisning");

@@ -104,7 +104,8 @@ describe("VurderAktivitetskrav forhåndsvarsel", () => {
         }),
       ).to.exist;
 
-      expect(screen.getByRole("textbox", { name: beskrivelseLabel })).to.exist;
+      expect(await screen.findByRole("textbox", { name: beskrivelseLabel })).to
+        .exist;
       expect(screen.getByText("Forhåndsvisning")).to.exist;
 
       const beskrivelseInput = getTextInput(beskrivelseLabel);
@@ -151,7 +152,8 @@ describe("VurderAktivitetskrav forhåndsvarsel", () => {
         }),
       ).to.exist;
 
-      expect(screen.getByRole("textbox", { name: beskrivelseLabel })).to.exist;
+      expect(await screen.findByRole("textbox", { name: beskrivelseLabel })).to
+        .exist;
       expect(screen.getByText("Forhåndsvisning")).to.exist;
 
       const beskrivelseInput = getTextInput(beskrivelseLabel);
@@ -201,7 +203,8 @@ describe("VurderAktivitetskrav forhåndsvarsel", () => {
         }),
       ).to.exist;
 
-      expect(screen.getByRole("textbox", { name: beskrivelseLabel })).to.exist;
+      expect(await screen.findByRole("textbox", { name: beskrivelseLabel })).to
+        .exist;
       expect(screen.getByText("Forhåndsvisning")).to.exist;
 
       const beskrivelseInput = getTextInput(beskrivelseLabel);
@@ -262,7 +265,9 @@ describe("VurderAktivitetskrav forhåndsvarsel", () => {
       await clickTab(tabTexts["FORHANDSVARSEL"]);
 
       const tooLongBeskrivelse = getTooLongText(5000);
-      const beskrivelseInput = getTextInput("Begrunnelse (obligatorisk)");
+      const beskrivelseInput = await screen.findByRole("textbox", {
+        name: "Begrunnelse (obligatorisk)",
+      });
       await changeTextInput(beskrivelseInput, tooLongBeskrivelse);
       await clickButton("Send");
 
@@ -272,7 +277,9 @@ describe("VurderAktivitetskrav forhåndsvarsel", () => {
       renderVurderAktivitetskrav(aktivitetskrav);
       stubVurderAktivitetskravForhandsvarselApi(aktivitetskrav.uuid);
       await clickTab(tabTexts["FORHANDSVARSEL"]);
-      const beskrivelseInput = getTextInput("Begrunnelse (obligatorisk)");
+      const beskrivelseInput = await screen.findByRole("textbox", {
+        name: "Begrunnelse (obligatorisk)",
+      });
       await changeTextInput(beskrivelseInput, enLangBeskrivelse);
       const fristInput = screen.getByRole("textbox", { name: /Svarfrist/ });
       const targetDate = daysFromToday(25);

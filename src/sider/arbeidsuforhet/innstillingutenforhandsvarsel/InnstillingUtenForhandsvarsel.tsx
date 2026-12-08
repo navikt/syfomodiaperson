@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef } from "react";
 import {
   BodyLong,
   BodyShort,
@@ -8,7 +8,6 @@ import {
   List,
   Radio,
   RadioGroup,
-  Textarea,
 } from "@navikt/ds-react";
 import { ButtonRow } from "@/components/Layout";
 import { Forhandsvisning } from "@/components/Forhandsvisning";
@@ -30,13 +29,9 @@ import { SkjemaInnsendingFeil } from "@/components/SkjemaInnsendingFeil";
 import OppgaveSendtFraNayDatepicker from "@/sider/arbeidsuforhet/innstillingutenforhandsvarsel/OppgaveSendtFraNayDatepicker";
 import AvslagFomDatepicker from "@/sider/arbeidsuforhet/innstillingutenforhandsvarsel/AvslagFomDatepicker";
 import dayjs from "dayjs";
-import { useDebouncedCallback } from "use-debounce";
-import {
-  DraftTextDTO,
-  useDeleteDraft,
-  useSaveDraft,
-} from "@/hooks/useDraftQuery";
-import { DraftSaveStatus } from "@/components/DraftSaveStatus";
+import { Draft } from "@/hooks/useDraftQuery";
+import { type DraftHandle } from "@/hooks/useAutoSaveDraft";
+import { DraftTextarea } from "@/components/DraftTextarea";
 
 const texts = {
   title: "Innstilling om avslag uten forhåndsvarsel",
@@ -89,50 +84,27 @@ interface FormValues {
   begrunnelse: string;
 }
 
-interface Props {
-  begrunnelseUtkast?: string;
-}
-
-export default function InnstillingUtenForhandsvarsel({
-  begrunnelseUtkast,
-}: Props) {
+/** Composes an innstilling without a prior forhandsvarsel. */
+export default function InnstillingUtenForhandsvarsel() {
   const navigate = useNavigate();
   const lagreInnstilling = useSaveVurderingArbeidsuforhet();
   const { getAvslagUtenForhandsvarselDocument } =
     useArbeidsuforhetVurderingDocument();
   const { setNotification } = useNotification();
-  const [utkastSavedTime, setUtkastSavedTime] = useState<Date>();
+  const draftRef = useRef<DraftHandle>(null);
   const formProps = useForm<FormValues>({
-    defaultValues: { begrunnelse: begrunnelseUtkast ?? "" },
+    defaultValues: { begrunnelse: "" },
   });
   const {
     register,
     watch,
     formState: { errors },
     handleSubmit,
+    setValue,
   } = formProps;
 
-  const CATEGORY = "arbeidsuforhet-avslag-uten-forhandsvarsel";
-  const saveDraft = useSaveDraft<DraftTextDTO>(CATEGORY);
-  const deleteDraft = useDeleteDraft(CATEGORY);
-
-  const debouncedAutoSaveDraft = useDebouncedCallback((tekst: string) => {
-    if (!tekst) {
-      return;
-    }
-    const draftPayload = { begrunnelse: tekst };
-
-    saveDraft.mutate(draftPayload, {
-      onSuccess: () => {
-        setUtkastSavedTime(new Date());
-      },
-      onError: () => {
-        setUtkastSavedTime(undefined);
-      },
-    });
-  }, 750);
-
-  const submit = (values: FormValues) => {
+  function submit(values: FormValues) {
+    const draft = draftRef.current;
     const documentProps = {
       vurderingInitiertAv: values.vurderingInitiertAv,
       begrunnelse: values.begrunnelse,
@@ -155,9 +127,7 @@ export default function InnstillingUtenForhandsvarsel({
     };
     lagreInnstilling.mutate(vurderingRequestDTO, {
       onSuccess: () => {
-        setUtkastSavedTime(undefined);
-        debouncedAutoSaveDraft.cancel();
-        deleteDraft.mutate(undefined);
+        void draft?.clearDraft();
         const notification: Notification =
           values.vurderingInitiertAv === VurderingInitiertAv.NAY
             ? huskSendTilGosysNotification
@@ -166,7 +136,7 @@ export default function InnstillingUtenForhandsvarsel({
         navigate(arbeidsuforhetPath);
       },
     });
-  };
+  }
 
   return (
     <Box background="default" padding="space-24" className="mb-2">
@@ -201,13 +171,13 @@ export default function InnstillingUtenForhandsvarsel({
           {watch("vurderingInitiertAv") === VurderingInitiertAv.NAY && (
             <OppgaveSendtFraNayDatepicker />
           )}
-          <Textarea
+          <DraftTextarea
+            draftCategory={Draft.ARBEIDSUFORHET_AVSLAG_UTEN_FORHANDSVARSEL}
+            draftRef={draftRef}
+            onDraftLoaded={(text) => setValue("begrunnelse", text)}
             {...register("begrunnelse", {
               maxLength: begrunnelseMaxLength,
               required: texts.missingBegrunnelse,
-              onChange: (e) => {
-                debouncedAutoSaveDraft(e.target.value);
-              },
             })}
             description={texts.begrunnelseDescription}
             value={watch("begrunnelse")}
@@ -216,10 +186,6 @@ export default function InnstillingUtenForhandsvarsel({
             size="small"
             minRows={3}
             maxLength={begrunnelseMaxLength}
-          />
-          <DraftSaveStatus
-            isSaveError={saveDraft.isError}
-            savedTime={utkastSavedTime}
           />
           <div>
             <Heading as="h3" size="small">

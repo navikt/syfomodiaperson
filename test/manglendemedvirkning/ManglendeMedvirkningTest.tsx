@@ -19,12 +19,7 @@ import {
   createManglendeMedvirkningVurdering,
   defaultForhandsvarselVurdering,
 } from "./manglendeMedvirkningTestData";
-import {
-  changeTextInput,
-  clickButton,
-  getButton,
-  getTextInput,
-} from "../testUtils";
+import { changeTextInput, clickButton, getButton } from "../testUtils";
 import { mockServer } from "../setup";
 import { http, HttpResponse } from "msw";
 import { ISMANGLENDEMEDVIRKNING_ROOT } from "@/apiConstants";
@@ -123,7 +118,7 @@ describe("Manglendemedvirkning", () => {
 
       expect(screen.getByText("Send forhåndsvarsel")).to.exist;
       expect(
-        screen.getByRole("textbox", {
+        await screen.findByRole("textbox", {
           name: "Begrunnelse (obligatorisk)",
         }),
       ).to.exist;
@@ -142,7 +137,7 @@ describe("Manglendemedvirkning", () => {
 
       expect(screen.getByText("Send forhåndsvarsel")).to.exist;
       expect(
-        screen.getByRole("textbox", {
+        await screen.findByRole("textbox", {
           name: "Begrunnelse (obligatorisk)",
         }),
       ).to.exist;
@@ -161,7 +156,9 @@ describe("Manglendemedvirkning", () => {
       renderManglendeMedvirkning();
       await clickButton(nyVurderingButtonText);
       await changeTextInput(
-        getTextInput("Begrunnelse (obligatorisk)"),
+        await screen.findByRole("textbox", {
+          name: "Begrunnelse (obligatorisk)",
+        }),
         "En begrunnelse",
       );
 
