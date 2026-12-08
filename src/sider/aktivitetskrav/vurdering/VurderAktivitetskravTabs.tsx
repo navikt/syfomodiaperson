@@ -8,8 +8,6 @@ import { OppfyltAktivitetskravSkjema } from "@/sider/aktivitetskrav/vurdering/Op
 import { SendForhandsvarselSkjema } from "@/sider/aktivitetskrav/vurdering/SendForhandsvarselSkjema";
 import InnstillingOmStansSkjema from "@/sider/aktivitetskrav/vurdering/InnstillingOmStansSkjema";
 import { isExpired } from "@/utils/datoUtils";
-import { DraftTextDTO, useDraftQuery } from "@/hooks/useDraftQuery";
-import AppSpinner from "@/components/AppSpinner";
 
 const texts = {
   unntak: "Sett unntak",
@@ -49,15 +47,6 @@ export function VurderAktivitetskravTabs({ aktivitetskrav }: Props) {
 
   const aktivitetskravUuid = aktivitetskrav.uuid;
 
-  const unntakDraft = useDraftQuery<DraftTextDTO>("aktivitetskrav-unntak");
-  const oppfyltDraft = useDraftQuery<DraftTextDTO>("aktivitetskrav-oppfylt");
-  const forhandsvarselDraft = useDraftQuery<DraftTextDTO>(
-    "aktivitetskrav-forhandsvarsel",
-  );
-  const innstillingOmStansDraft = useDraftQuery<DraftTextDTO>(
-    "aktivitetskrav-innstilling-om-stans",
-  );
-
   return (
     <Tabs
       className="mt-4 w-full [&_.aksel-tabs__tablist-wrapper]:w-max"
@@ -77,49 +66,23 @@ export function VurderAktivitetskravTabs({ aktivitetskrav }: Props) {
         )}
       </Tabs.List>
       <Tabs.Panel value={Tab.UNNTAK}>
-        {unntakDraft.isPending ? (
-          <AppSpinner />
-        ) : (
-          <UnntakAktivitetskravSkjema
-            aktivitetskravUuid={aktivitetskravUuid}
-            begrunnelseUtkast={unntakDraft.data?.begrunnelse}
-          />
-        )}
+        <UnntakAktivitetskravSkjema aktivitetskravUuid={aktivitetskravUuid} />
       </Tabs.Panel>
       <Tabs.Panel value={Tab.OPPFYLT}>
-        {oppfyltDraft.isPending ? (
-          <AppSpinner />
-        ) : (
-          <OppfyltAktivitetskravSkjema
-            aktivitetskravUuid={aktivitetskravUuid}
-            begrunnelseUtkast={oppfyltDraft.data?.begrunnelse}
-          />
-        )}
+        <OppfyltAktivitetskravSkjema aktivitetskravUuid={aktivitetskravUuid} />
       </Tabs.Panel>
       {isForhandsvarselTabVisible && (
         <Tabs.Panel value={Tab.FORHANDSVARSEL}>
-          {forhandsvarselDraft.isPending ? (
-            <AppSpinner />
-          ) : (
-            <SendForhandsvarselSkjema
-              aktivitetskravUuid={aktivitetskravUuid}
-              begrunnelseUtkast={forhandsvarselDraft.data?.begrunnelse}
-            />
-          )}
+          <SendForhandsvarselSkjema aktivitetskravUuid={aktivitetskravUuid} />
         </Tabs.Panel>
       )}
       {isInnstillingOmStansTabVisible &&
         !!latestVurdering.varsel?.svarfrist && (
           <Tabs.Panel value={Tab.INNSTILLING_OM_STANS}>
-            {innstillingOmStansDraft.isPending ? (
-              <AppSpinner />
-            ) : (
-              <InnstillingOmStansSkjema
-                aktivitetskravUuid={aktivitetskravUuid}
-                varselSvarfrist={latestVurdering.varsel?.svarfrist}
-                begrunnelseUtkast={innstillingOmStansDraft.data?.begrunnelse}
-              />
-            )}
+            <InnstillingOmStansSkjema
+              aktivitetskravUuid={aktivitetskravUuid}
+              varselSvarfrist={latestVurdering.varsel.svarfrist}
+            />
           </Tabs.Panel>
         )}
     </Tabs>

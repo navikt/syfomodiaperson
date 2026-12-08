@@ -1,4 +1,4 @@
-import { ChangeEvent, useState } from "react";
+import { ChangeEvent, useRef, useState } from "react";
 import {
   AktivitetskravStatus,
   SendForhandsvarselDTO,
@@ -8,7 +8,7 @@ import { useAktivitetskravVurderingDocument } from "@/hooks/aktivitetskrav/useAk
 import { getForhandsvarselFrist } from "@/utils/forhandsvarselUtils";
 import { addWeeks, toDateOnly } from "@/utils/datoUtils";
 import { ButtonRow } from "@/components/Layout";
-import { Button, HelpText, Label, Select, Textarea } from "@navikt/ds-react";
+import { Button, HelpText, Label, Select } from "@navikt/ds-react";
 import { useSendForhandsvarsel } from "@/data/aktivitetskrav/useSendForhandsvarsel";
 import { SkjemaInnsendingFeil } from "@/components/SkjemaInnsendingFeil";
 import { VurderAktivitetskravSkjemaProps } from "@/sider/aktivitetskrav/vurdering/vurderAktivitetskravSkjemaTypes";
@@ -18,13 +18,9 @@ import { ForhandsvisningModal } from "@/components/ForhandsvisningModal";
 import { Brevmal } from "@/data/aktivitetskrav/forhandsvarselTexts";
 import BoundedDatePicker from "@/components/BoundedDatePicker";
 import dayjs from "dayjs";
-import { useDebouncedCallback } from "use-debounce";
-import {
-  DraftTextDTO,
-  useDeleteDraft,
-  useSaveDraft,
-} from "@/hooks/useDraftQuery";
-import { DraftSaveStatus } from "@/components/DraftSaveStatus";
+import { Draft } from "@/hooks/useDraftQuery";
+import { type DraftHandle } from "@/hooks/useAutoSaveDraft";
+import { DraftTextarea } from "@/components/DraftTextarea";
 
 const texts = {
   title: "Send forhåndsvarsel",
@@ -60,16 +56,14 @@ interface SendForhandsvarselSkjemaValues {
 
 const begrunnelseMaxLength = 5000;
 
-const CATEGORY = "aktivitetskrav-forhandsvarsel";
-
+/** Composes a forhandsvarsel for aktivitetskravet. */
 export function SendForhandsvarselSkjema({
   aktivitetskravUuid,
-  begrunnelseUtkast,
 }: VurderAktivitetskravSkjemaProps) {
   const sendForhandsvarsel = useSendForhandsvarsel(aktivitetskravUuid);
   const { displayNotification } = useAktivitetskravNotificationAlert();
   const [brevmal, setBrevmal] = useState<Brevmal>(Brevmal.MED_ARBEIDSGIVER);
-  const [utkastSavedTime, setUtkastSavedTime] = useState<Date>();
+  const draftRef = useRef<DraftHandle>(null);
   const {
     register,
     watch,
@@ -77,9 +71,10 @@ export function SendForhandsvarselSkjema({
     handleSubmit,
     reset,
     control,
+    setValue,
   } = useForm<SendForhandsvarselSkjemaValues>({
     defaultValues: {
-      begrunnelse: begrunnelseUtkast ?? "",
+      begrunnelse: "",
       fristDato: getForhandsvarselFrist(),
     },
     mode: "onChange",
@@ -99,21 +94,8 @@ export function SendForhandsvarselSkjema({
   const { getForhandsvarselDocument } = useAktivitetskravVurderingDocument();
   const [showForhandsvisning, setShowForhandsvisning] = useState(false);
 
-  const saveDraft = useSaveDraft<DraftTextDTO>(CATEGORY);
-  const deleteDraft = useDeleteDraft(CATEGORY);
-
-  const debouncedAutoSaveDraft = useDebouncedCallback((tekst: string) => {
-    if (!tekst) return;
-    saveDraft.mutate(
-      { begrunnelse: tekst },
-      {
-        onSuccess: () => setUtkastSavedTime(new Date()),
-        onError: () => setUtkastSavedTime(undefined),
-      },
-    );
-  }, 750);
-
-  const submit = (values: SendForhandsvarselSkjemaValues) => {
+  function submit(values: SendForhandsvarselSkjemaValues) {
+    const draft = draftRef.current;
     const fristDate = values.fristDato;
     const forhandsvarselDTO: SendForhandsvarselDTO = {
       fritekst: values.begrunnelse,
@@ -128,14 +110,12 @@ export function SendForhandsvarselSkjema({
       sendForhandsvarsel.mutate(forhandsvarselDTO, {
         onSuccess: () => {
           displayNotification(AktivitetskravStatus.FORHANDSVARSEL);
-          setUtkastSavedTime(undefined);
-          debouncedAutoSaveDraft.cancel();
-          deleteDraft.mutate(undefined);
+          void draft?.clearDraft();
           reset();
         },
       });
     }
-  };
+  }
 
   const handlePreviewButtonClick = () => {
     handleSubmit(() => {
@@ -184,12 +164,14 @@ export function SendForhandsvarselSkjema({
           ))}
         </Select>
       </div>
-      <Textarea
+      <DraftTextarea
+        draftCategory={Draft.AKTIVITETSKRAV_FORHANDSVARSEL}
+        draftRef={draftRef}
+        onDraftLoaded={(text) => setValue("begrunnelse", text)}
         className="mb-8"
         {...register("begrunnelse", {
           maxLength: begrunnelseMaxLength,
           required: true,
-          onChange: (e) => debouncedAutoSaveDraft(e.target.value),
         })}
         value={watch("begrunnelse")}
         label={texts.beskrivelseLabel}
@@ -198,10 +180,6 @@ export function SendForhandsvarselSkjema({
         size="small"
         minRows={6}
         maxLength={begrunnelseMaxLength}
-      />
-      <DraftSaveStatus
-        isSaveError={saveDraft.isError}
-        savedTime={utkastSavedTime}
       />
       {sendForhandsvarsel.isError && (
         <SkjemaInnsendingFeil error={sendForhandsvarsel.error} />

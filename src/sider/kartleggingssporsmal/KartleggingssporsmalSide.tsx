@@ -26,7 +26,7 @@ import { kartleggingssporsmalSurvey } from "@/components/lumi/kartleggingssporsm
 import { ReactElement } from "react";
 import { SyketilfelleList } from "@/components/syketilfelleList/SyketilfelleList.tsx";
 import { KartleggingssporsmalRutine } from "@/sider/kartleggingssporsmal/info/KartleggingssporsmalRutine.tsx";
-import { KartleggingVurderingContainer } from "@/sider/kartleggingssporsmal/vurdering/KartleggingVurderingContainer.tsx";
+import { KartleggingVurdering } from "@/sider/kartleggingssporsmal/vurdering/KartleggingVurdering.tsx";
 import { FerdigbehandletInfoCard } from "@/sider/kartleggingssporsmal/ferdigbehandletInfoCard/FerdigbehandletInfoCard.tsx";
 import LumiSurvey from "@/components/lumi/LumiSurvey.tsx";
 
@@ -192,9 +192,7 @@ export default function KartleggingssporsmalSide(): ReactElement {
               {!behandletWithoutVurdering &&
                 answeredQuestions &&
                 nyesteKandidat.status !== KandidatStatus.KANDIDAT && (
-                  <KartleggingVurderingContainer
-                    nyesteKandidat={nyesteKandidat}
-                  />
+                  <KartleggingVurdering nyesteKandidat={nyesteKandidat} />
                 )}
               <KartleggingssporsmalHistorikk
                 tidligereKandidater={kandidater.slice(1)}

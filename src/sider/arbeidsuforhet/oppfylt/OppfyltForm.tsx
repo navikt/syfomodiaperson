@@ -1,12 +1,5 @@
-import { useState } from "react";
-import {
-  BodyShort,
-  Box,
-  Button,
-  Heading,
-  List,
-  Textarea,
-} from "@navikt/ds-react";
+import { useRef } from "react";
+import { BodyShort, Box, Button, Heading, List } from "@navikt/ds-react";
 import { SkjemaInnsendingFeil } from "@/components/SkjemaInnsendingFeil";
 import { Forhandsvisning } from "@/components/Forhandsvisning";
 import { useForm } from "react-hook-form";
@@ -22,13 +15,9 @@ import { arbeidsuforhetPath } from "@/AppRouter";
 import { ButtonRow } from "@/components/Layout";
 import { useNotification } from "@/context/notification/NotificationContext";
 import { useGetArbeidsuforhetVurderingerQuery } from "@/sider/arbeidsuforhet/hooks/arbeidsuforhetQueryHooks";
-import { useDebouncedCallback } from "use-debounce";
-import {
-  DraftTextDTO,
-  useDeleteDraft,
-  useSaveDraft,
-} from "@/hooks/useDraftQuery";
-import { DraftSaveStatus } from "@/components/DraftSaveStatus";
+import { Draft } from "@/hooks/useDraftQuery";
+import { type DraftHandle } from "@/hooks/useAutoSaveDraft";
+import { DraftTextarea } from "@/components/DraftTextarea";
 
 const texts = {
   title: "Skriv innstilling om oppfylt vilkår",
@@ -79,11 +68,8 @@ interface SkjemaValues {
   begrunnelse: string;
 }
 
-interface Props {
-  begrunnelseUtkast?: string;
-}
-
-export default function OppfyltForm({ begrunnelseUtkast }: Props) {
+/** Composes an innstilling om oppfylt vilkar. */
+export default function OppfyltForm() {
   const navigate = useNavigate();
   const { data } = useGetArbeidsuforhetVurderingerQuery();
   const sisteVurdering = data[0];
@@ -95,37 +81,19 @@ export default function OppfyltForm({ begrunnelseUtkast }: Props) {
   const { getOppfyltDocument, getOppfyltEtterForhandsvarselDocument } =
     useArbeidsuforhetVurderingDocument();
   const { setNotification } = useNotification();
-  const [utkastSavedTime, setUtkastSavedTime] = useState<Date>();
+  const draftRef = useRef<DraftHandle>(null);
   const {
     register,
     watch,
     formState: { errors },
     handleSubmit,
+    setValue,
   } = useForm<SkjemaValues>({
-    defaultValues: { begrunnelse: begrunnelseUtkast ?? "" },
+    defaultValues: { begrunnelse: "" },
   });
 
-  const CATEGORY = "arbeidsuforhet-oppfylt";
-  const saveDraft = useSaveDraft<DraftTextDTO>(CATEGORY);
-  const deleteDraft = useDeleteDraft(CATEGORY);
-
-  const debouncedAutoSaveDraft = useDebouncedCallback((tekst: string) => {
-    if (!tekst) {
-      return;
-    }
-    const draftPayload = { begrunnelse: tekst };
-
-    saveDraft.mutate(draftPayload, {
-      onSuccess: () => {
-        setUtkastSavedTime(new Date());
-      },
-      onError: () => {
-        setUtkastSavedTime(undefined);
-      },
-    });
-  }, 750);
-
-  const submit = (values: SkjemaValues) => {
+  function submit(values: SkjemaValues) {
+    const draft = draftRef.current;
     const vurderingRequestDTO: Oppfylt | OppfyltUtenForhandsvarsel = {
       type: isSisteVurderingForhandsvarsel
         ? VurderingType.OPPFYLT
@@ -135,9 +103,7 @@ export default function OppfyltForm({ begrunnelseUtkast }: Props) {
     };
     sendVurdering.mutate(vurderingRequestDTO, {
       onSuccess: () => {
-        setUtkastSavedTime(undefined);
-        debouncedAutoSaveDraft.cancel();
-        deleteDraft.mutate(undefined);
+        void draft?.clearDraft();
         setNotification({
           message: texts.success,
           alertStatus: "success",
@@ -145,7 +111,7 @@ export default function OppfyltForm({ begrunnelseUtkast }: Props) {
         navigate(arbeidsuforhetPath);
       },
     });
-  };
+  }
 
   function getDocumentComponents(values: SkjemaValues) {
     return isSisteVurderingForhandsvarsel && forhandsvarselSendtDato
@@ -165,13 +131,13 @@ export default function OppfyltForm({ begrunnelseUtkast }: Props) {
         <FormInformation
           isSisteVurderingForhandsvarsel={isSisteVurderingForhandsvarsel}
         />
-        <Textarea
+        <DraftTextarea
+          draftCategory={Draft.ARBEIDSUFORHET_OPPFYLT}
+          draftRef={draftRef}
+          onDraftLoaded={(text) => setValue("begrunnelse", text)}
           {...register("begrunnelse", {
             maxLength: begrunnelseMaxLength,
             required: texts.missingBegrunnelse,
-            onChange: (e) => {
-              debouncedAutoSaveDraft(e.target.value);
-            },
           })}
           value={watch("begrunnelse")}
           label={texts.begrunnelseLabel}
@@ -180,10 +146,6 @@ export default function OppfyltForm({ begrunnelseUtkast }: Props) {
           size="small"
           minRows={6}
           maxLength={begrunnelseMaxLength}
-        />
-        <DraftSaveStatus
-          isSaveError={saveDraft.isError}
-          savedTime={utkastSavedTime}
         />
         {sendVurdering.isError && (
           <SkjemaInnsendingFeil error={sendVurdering.error} />

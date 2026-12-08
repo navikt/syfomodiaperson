@@ -617,7 +617,7 @@ describe("Kartleggingssporsmal", () => {
       ).to.exist;
     });
 
-    it("Begrunnelse is shown before any alternativ is selected", () => {
+    it("Begrunnelse is shown before any alternativ is selected", async () => {
       mockKartleggingssporsmalKandidat(
         kartleggingIsKandidatAndAnsweredQuestions,
         ARBEIDSTAKER_DEFAULT.personIdent,
@@ -629,10 +629,12 @@ describe("Kartleggingssporsmal", () => {
 
       renderKartleggingssporsmal();
 
-      expect(getTextInput("Begrunnelse (valgfritt)")).to.exist;
+      expect(
+        await screen.findByRole("textbox", { name: "Begrunnelse (valgfritt)" }),
+      ).to.exist;
     });
 
-    it("Begrunnelse is prefilled from saved draft", () => {
+    it("Begrunnelse is prefilled from saved draft", async () => {
       mockKartleggingssporsmalKandidat(
         kartleggingIsKandidatAndAnsweredQuestions,
         ARBEIDSTAKER_DEFAULT.personIdent,
@@ -652,7 +654,11 @@ describe("Kartleggingssporsmal", () => {
       renderKartleggingssporsmal();
 
       expect(
-        (getTextInput("Begrunnelse (valgfritt)") as HTMLTextAreaElement).value,
+        (
+          await screen.findByRole<HTMLTextAreaElement>("textbox", {
+            name: "Begrunnelse (valgfritt)",
+          })
+        ).value,
       ).to.equal("Mellomlagret tekst");
     });
 

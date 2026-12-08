@@ -1,17 +1,10 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   AktivitetskravStatus,
   InnstillingOmStansVurderingDTO,
 } from "@/data/aktivitetskrav/aktivitetskravTypes";
 import { useVurderAktivitetskrav } from "@/data/aktivitetskrav/useVurderAktivitetskrav";
-import {
-  LocalAlert,
-  Box,
-  Button,
-  Heading,
-  List,
-  Textarea,
-} from "@navikt/ds-react";
+import { LocalAlert, Box, Button, Heading, List } from "@navikt/ds-react";
 import { useAktivitetskravNotificationAlert } from "@/sider/aktivitetskrav/useAktivitetskravNotificationAlert";
 import { FormProvider, useForm } from "react-hook-form";
 import { ForhandsvisningModal } from "@/components/ForhandsvisningModal";
@@ -20,13 +13,9 @@ import { StansdatoDatePicker } from "@/sider/aktivitetskrav/vurdering/StansdatoD
 import { useAktivitetskravVurderingDocument } from "@/hooks/aktivitetskrav/useAktivitetskravVurderingDocument";
 import { defaultErrorTexts } from "@/api/errors";
 import { Paragraph } from "@/components/Paragraph";
-import { useDebouncedCallback } from "use-debounce";
-import {
-  DraftTextDTO,
-  useDeleteDraft,
-  useSaveDraft,
-} from "@/hooks/useDraftQuery";
-import { DraftSaveStatus } from "@/components/DraftSaveStatus";
+import { Draft } from "@/hooks/useDraftQuery";
+import { type DraftHandle } from "@/hooks/useAutoSaveDraft";
+import { DraftTextarea } from "@/components/DraftTextarea";
 
 const texts = {
   sendInnstilling: "Send",
@@ -69,25 +58,23 @@ export interface FormValues {
 interface Props {
   aktivitetskravUuid: string;
   varselSvarfrist: Date;
-  begrunnelseUtkast?: string;
 }
 
-const CATEGORY = "aktivitetskrav-innstilling-om-stans";
-
+/** Composes an innstilling om stans for aktivitetskravet. */
 export default function InnstillingOmStansSkjema({
   aktivitetskravUuid,
   varselSvarfrist,
-  begrunnelseUtkast,
 }: Props) {
-  const [utkastSavedTime, setUtkastSavedTime] = useState<Date>();
+  const draftRef = useRef<DraftHandle>(null);
   const formMethods = useForm<FormValues>({
-    defaultValues: { begrunnelse: begrunnelseUtkast ?? "" },
+    defaultValues: { begrunnelse: "" },
   });
   const {
     register,
     watch,
     formState: { errors },
     handleSubmit,
+    setValue,
   } = formMethods;
   const vurderAktivitetskrav = useVurderAktivitetskrav(aktivitetskravUuid);
   const { innstillingOmStansDocument } = useAktivitetskravVurderingDocument();
@@ -95,21 +82,8 @@ export default function InnstillingOmStansSkjema({
 
   const [showForhandsvisning, setShowForhandsvisning] = useState(false);
 
-  const saveDraft = useSaveDraft<DraftTextDTO>(CATEGORY);
-  const deleteDraft = useDeleteDraft(CATEGORY);
-
-  const debouncedAutoSaveDraft = useDebouncedCallback((tekst: string) => {
-    if (!tekst) return;
-    saveDraft.mutate(
-      { begrunnelse: tekst },
-      {
-        onSuccess: () => setUtkastSavedTime(new Date()),
-        onError: () => setUtkastSavedTime(undefined),
-      },
-    );
-  }, 750);
-
   function submit(values: FormValues) {
+    const draft = draftRef.current;
     const createAktivitetskravVurderingDTO: InnstillingOmStansVurderingDTO = {
       status: AktivitetskravStatus.INNSTILLING_OM_STANS,
       stansFom: values.stansFom,
@@ -121,9 +95,7 @@ export default function InnstillingOmStansSkjema({
     };
     vurderAktivitetskrav.mutate(createAktivitetskravVurderingDTO, {
       onSuccess: () => {
-        setUtkastSavedTime(undefined);
-        debouncedAutoSaveDraft.cancel();
-        deleteDraft.mutate(undefined);
+        void draft?.clearDraft();
         displayNotification(AktivitetskravStatus.INNSTILLING_OM_STANS);
       },
     });
@@ -149,11 +121,13 @@ export default function InnstillingOmStansSkjema({
           body={texts.innstillingInfoDescription}
         />
 
-        <Textarea
+        <DraftTextarea
+          draftCategory={Draft.AKTIVITETSKRAV_INNSTILLING_OM_STANS}
+          draftRef={draftRef}
+          onDraftLoaded={(text) => setValue("begrunnelse", text)}
           {...register("begrunnelse", {
             maxLength: begrunnelseMaxLength,
             required: texts.form.missingBegrunnelse,
-            onChange: (e) => debouncedAutoSaveDraft(e.target.value),
           })}
           value={watch("begrunnelse")}
           label={texts.form.begrunnelseLabel}
@@ -161,11 +135,6 @@ export default function InnstillingOmStansSkjema({
           size="small"
           minRows={6}
           maxLength={begrunnelseMaxLength}
-        />
-
-        <DraftSaveStatus
-          isSaveError={saveDraft.isError}
-          savedTime={utkastSavedTime}
         />
 
         <div>

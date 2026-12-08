@@ -5,7 +5,6 @@ import {
   Button,
   Heading,
   LocalAlert,
-  Textarea,
 } from "@navikt/ds-react";
 import {
   isFerdigbehandlet,
@@ -14,7 +13,7 @@ import {
 } from "@/data/kartleggingssporsmal/kartleggingssporsmalTypes.ts";
 import { VurderingAlternativ } from "@/sider/kartleggingssporsmal/types.ts";
 import { SkjemaInnsendingFeil } from "@/components/SkjemaInnsendingFeil.tsx";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { FerdigbehandletInfoCard } from "@/sider/kartleggingssporsmal/ferdigbehandletInfoCard/FerdigbehandletInfoCard.tsx";
 import { finnNaisUrlIntern } from "@/utils/miljoUtil.ts";
 import { EksternLenke } from "@/components/EksternLenke.tsx";
@@ -22,16 +21,10 @@ import { Events, trackEvent, trackLinkKlikket } from "@/utils/umami.ts";
 import { KARTLEGGINGSSPORSMAL_UMAMI_KONTEKST } from "@/sider/kartleggingssporsmal/umamiKontekst.ts";
 import { KartleggingInfo } from "@/sider/kartleggingssporsmal/info/KartleggingInfo.tsx";
 import { useKartleggingssporsmalVurderSvar } from "@/data/kartleggingssporsmal/kartleggingssporsmalQueryHooks.ts";
-import { useDebouncedCallback } from "use-debounce";
-import {
-  DraftTextDTO,
-  useDeleteDraft,
-  useSaveDraft,
-} from "@/hooks/useDraftQuery";
-import { DraftSaveStatus } from "@/components/DraftSaveStatus";
+import { Draft } from "@/hooks/useDraftQuery";
+import { type DraftHandle } from "@/hooks/useAutoSaveDraft";
+import { DraftTextarea } from "@/components/DraftTextarea";
 import { RadioCard, RadioCardGroup } from "@navikt/ds-react/PREVIEW";
-
-const DRAFT_CATEGORY = "kartleggingssporsmal-vurdering";
 
 const VURDERING_MAX_LENGTH = 200;
 const LINK_14A = `https://veilarbpersonflate${finnNaisUrlIntern()}/vedtaksstotte`;
@@ -65,39 +58,20 @@ const texts = {
 
 interface Props {
   nyesteKandidat: KartleggingssporsmalKandidatResponseDTO;
-  begrunnelseUtkast?: string;
 }
 
-export function KartleggingVurdering({
-  nyesteKandidat,
-  begrunnelseUtkast,
-}: Props) {
+/** Records a vurdering of kartleggingssporsmal answers. */
+export function KartleggingVurdering({ nyesteKandidat }: Props) {
   const vurderSvar = useKartleggingssporsmalVurderSvar();
   const [isSuccessAlertDismissed, setIsSuccessAlertDismissed] = useState(false);
-  const [utkastSavedTime, setUtkastSavedTime] = useState<Date>();
-  const saveDraft = useSaveDraft<DraftTextDTO>(DRAFT_CATEGORY);
-  const deleteDraft = useDeleteDraft(DRAFT_CATEGORY);
-
-  const debouncedAutoSaveDraft = useDebouncedCallback((tekst: string) => {
-    if (!tekst) {
-      return;
-    }
-    saveDraft.mutate(
-      { begrunnelse: tekst },
-      {
-        onSuccess: () => setUtkastSavedTime(new Date()),
-        onError: () => setUtkastSavedTime(undefined),
-      },
-    );
-  }, 750);
+  const draftRef = useRef<DraftHandle>(null);
 
   const [vurdering, setVurdering] = useState<{
     vurderingAlternativ: VurderingAlternativ | null;
     vurderingFritekst: string | null;
   }>({
     vurderingAlternativ: nyesteKandidat.vurdering?.vurderingAlternativ ?? null,
-    vurderingFritekst:
-      nyesteKandidat.vurdering?.vurderingFritekst ?? begrunnelseUtkast ?? null,
+    vurderingFritekst: nyesteKandidat.vurdering?.vurderingFritekst ?? null,
   });
 
   const [vurderingError, setVurderingError] = useState<{
@@ -158,7 +132,16 @@ export function KartleggingVurdering({
               {IKKE_RISIKO_FOR_LANGTIDSFRAVAR}
             </RadioCard>
           </RadioCardGroup>
-          <Textarea
+          <DraftTextarea
+            draftCategory={Draft.KARTLEGGINGSSPORSMAL_VURDERING}
+            draftRef={draftRef}
+            onDraftLoaded={(text) =>
+              setVurdering((previous) => ({
+                ...previous,
+                vurderingFritekst:
+                  nyesteKandidat.vurdering?.vurderingFritekst ?? text,
+              }))
+            }
             label={texts.textLegend}
             className="mt-4"
             size="small"
@@ -172,7 +155,6 @@ export function KartleggingVurdering({
                 ...vurderingParam,
                 vurderingFritekst: e.target.value,
               }));
-              debouncedAutoSaveDraft(e.target.value);
             }}
           />
 
@@ -182,6 +164,7 @@ export function KartleggingVurdering({
                 variant="primary"
                 className="w-fit"
                 onClick={() => {
+                  const draft = draftRef.current;
                   setVurderingError({
                     vurderingAlternativError: null,
                     vurderingFritekstError: null,
@@ -232,9 +215,7 @@ export function KartleggingVurdering({
                             kontekst: KARTLEGGINGSSPORSMAL_UMAMI_KONTEKST,
                           },
                         });
-                        setUtkastSavedTime(undefined);
-                        debouncedAutoSaveDraft.cancel();
-                        deleteDraft.mutate(undefined);
+                        void draft?.clearDraft();
                       },
                     },
                   );
@@ -243,11 +224,6 @@ export function KartleggingVurdering({
               >
                 {texts.button}
               </Button>
-
-              <DraftSaveStatus
-                isSaveError={saveDraft.isError}
-                savedTime={utkastSavedTime}
-              />
             </div>
           )}
         </>

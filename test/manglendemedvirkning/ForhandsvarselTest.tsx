@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { manglendeMedvirkningPath } from "@/AppRouter";
 import { screen, waitFor } from "@testing-library/react";
-import { changeTextInput, clickButton, getTextInput } from "../testUtils";
+import { changeTextInput, clickButton } from "../testUtils";
 import { addDays, addWeeks, formatNumericDate } from "@/utils/datoUtils";
 import {
   ForhandsvarselVurdering,
@@ -78,7 +78,9 @@ describe("Manglendemedvirkning Forhandsvarsel", () => {
       const varselSvarfrist = getForhandsvarselFrist();
       const begrunnelse = "En begrunnelse";
 
-      const begrunnelseInput = getTextInput("Begrunnelse (obligatorisk)");
+      const begrunnelseInput = await screen.findByRole("textbox", {
+        name: "Begrunnelse (obligatorisk)",
+      });
       await changeTextInput(begrunnelseInput, begrunnelse);
 
       await clickButton("Send");
@@ -106,7 +108,9 @@ describe("Manglendemedvirkning Forhandsvarsel", () => {
     it("Send forhåndsvarsel with custom svarfrist", async () => {
       renderForhandsvarselSkjema();
       const begrunnelse = "En begrunnelse";
-      const begrunnelseInput = getTextInput("Begrunnelse (obligatorisk)");
+      const begrunnelseInput = await screen.findByRole("textbox", {
+        name: "Begrunnelse (obligatorisk)",
+      });
       await changeTextInput(begrunnelseInput, begrunnelse);
       const customFrist = addWeeks(new Date(), 5);
       const datepickerInput = screen.getByRole("textbox", {
