@@ -16,6 +16,9 @@ export const Draft = {
   UTENLANDSOPPHOLD_DELVIS_INNVILGET: "utenlandsopphold-delvis-innvilget",
   UTENLANDSOPPHOLD_AVSLAG: "utenlandsopphold-avslag",
   UTENLANDSOPPHOLD_HENLEGGELSE: "utenlandsopphold-henleggelse",
+  DIALOGMOTE_UNNTAK: "dialogmote-unntak",
+  DIALOGMOTE_IKKE_AKTUELL: "dialogmote-ikkeaktuell",
+  SENOPPFOLGING_VURDERING: "senoppfolging-vurdering",
 } as const;
 
 /** Identifies one supported type of draft. */

@@ -24,6 +24,9 @@ export function createDraftTextMock(category: DraftCategory) {
 }
 
 export const mockDraftText = [
+  ...createDraftTextMock("dialogmote-unntak"),
+  ...createDraftTextMock("dialogmote-ikkeaktuell"),
+  ...createDraftTextMock("senoppfolging-vurdering"),
   ...createDraftTextMock("arbeidsuforhet-forhandsvarsel"),
   ...createDraftTextMock("arbeidsuforhet-avslag-uten-forhandsvarsel"),
   ...createDraftTextMock("arbeidsuforhet-avslag"),

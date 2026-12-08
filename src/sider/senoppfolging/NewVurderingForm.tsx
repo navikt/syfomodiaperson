@@ -2,8 +2,11 @@ import {
   SenOppfolgingKandidatResponseDTO,
   SenOppfolgingVurderingType,
 } from "@/data/senoppfolging/senOppfolgingTypes";
-import { useState } from "react";
-import { BodyShort, Box, Button, Heading, Textarea } from "@navikt/ds-react";
+import { useRef, useState } from "react";
+import { BodyShort, Box, Button, Heading } from "@navikt/ds-react";
+import { Draft } from "@/hooks/useDraftQuery";
+import { type DraftHandle } from "@/hooks/useAutoSaveDraft";
+import { DraftTextarea } from "@/components/DraftTextarea";
 import { useVurderSenOppfolgingKandidat } from "@/data/senoppfolging/useVurderSenOppfolgingKandidat";
 import { SkjemaInnsendingFeil } from "@/components/SkjemaInnsendingFeil";
 
@@ -22,14 +25,23 @@ interface Props {
 }
 
 export default function NewVurderingForm({ kandidat }: Props) {
+  const draftRef = useRef<DraftHandle>(null);
   const vurderKandidat = useVurderSenOppfolgingKandidat(kandidat.uuid);
   const [begrunnelse, setBegrunnelse] = useState<string>();
 
   function handleOnSubmit() {
-    vurderKandidat.mutate({
-      type: SenOppfolgingVurderingType.FERDIGBEHANDLET,
-      begrunnelse: begrunnelse,
-    });
+    const draft = draftRef.current;
+    vurderKandidat.mutate(
+      {
+        type: SenOppfolgingVurderingType.FERDIGBEHANDLET,
+        begrunnelse: begrunnelse,
+      },
+      {
+        onSuccess: () => {
+          void draft?.clearDraft();
+        },
+      },
+    );
   }
 
   return (
@@ -39,7 +51,11 @@ export default function NewVurderingForm({ kandidat }: Props) {
       className="flex flex-col gap-4 mb-2"
     >
       <Heading size="medium">{texts.heading}</Heading>
-      <Textarea
+      <DraftTextarea
+        draftCategory={Draft.SENOPPFOLGING_VURDERING}
+        draftRef={draftRef}
+        onDraftLoaded={setBegrunnelse}
+        value={begrunnelse ?? ""}
         label={texts.begrunnelseLabel}
         description={
           <BodyShort size="small" textColor="subtle">

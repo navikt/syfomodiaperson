@@ -17,6 +17,12 @@ function toDraftCachekey(
   personident: string,
 ): string {
   switch (category) {
+    case Draft.DIALOGMOTE_UNNTAK:
+      return `draft:dialogmote:unntak:${veilederIdent}:${personident}`;
+    case Draft.DIALOGMOTE_IKKE_AKTUELL:
+      return `draft:dialogmote:ikkeaktuell:${veilederIdent}:${personident}`;
+    case Draft.SENOPPFOLGING_VURDERING:
+      return `draft:senoppfolging:vurdering:${veilederIdent}:${personident}`;
     case Draft.MELDING_TIL_BEHANDLER:
       return `draft:behandlerdialog:meldingtilbehandler:${veilederIdent}:${personident}`;
     case Draft.ARBEIDSUFORHET_FORHANDSVARSEL:

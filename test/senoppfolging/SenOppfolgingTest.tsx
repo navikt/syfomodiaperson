@@ -1,8 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import { ValgtEnhetContext } from "@/context/ValgtEnhetContext";
 import { navEnhet } from "../dialogmote/testData";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { http, HttpResponse } from "msw";
+import { mockServer } from "../setup";
+import { Draft, draftQueryKeys } from "@/hooks/useDraftQuery";
+import { ISMEROPPFOLGING_ROOT } from "@/apiConstants";
 import { queryClientWithMockData } from "../testQueryClient";
 
 import SenOppfolging from "@/sider/senoppfolging/SenOppfolging";
@@ -26,7 +30,7 @@ import {
   SenOppfolgingKandidatResponseDTO,
   SenOppfolgingVurderingType,
 } from "@/data/senoppfolging/senOppfolgingTypes";
-import { changeTextInput, clickButton, getTextInput } from "../testUtils";
+import { changeTextInput, clickButton } from "../testUtils";
 import { renderWithRouter } from "../testRouterUtils";
 import { senOppfolgingPath } from "@/AppRouter";
 import { snartSluttPaSykepengeneMock } from "@/mocks/meroppfolging-backend/snartSluttPaSykepengeneMockData.ts";
@@ -70,6 +74,92 @@ const mockSenOppfolgingKandidat = (
 describe("Sen oppfolging", () => {
   beforeEach(() => {
     queryClient = queryClientWithMockData();
+    mockServer.use(
+      http.get(
+        "*/api/draft/senoppfolging-vurdering",
+        () => new HttpResponse(null, { status: 204 }),
+      ),
+    );
+  });
+
+  describe("Mellomlagring", () => {
+    it.each(["Endret begrunnelse", ""])(
+      "gjenoppretter og lagrer begrunnelsen %j",
+      async (text) => {
+        const save = vi.fn();
+        mockSenOppfolgingKandidat([senOppfolgingKandidatMock]);
+        mockServer.use(
+          http.get("*/api/draft/senoppfolging-vurdering", () =>
+            HttpResponse.json({ begrunnelse: "Lagret begrunnelse" }),
+          ),
+          http.put(
+            "*/api/draft/senoppfolging-vurdering",
+            async ({ request }) => {
+              const body = await request.json();
+              save(body);
+              return HttpResponse.json(body);
+            },
+          ),
+        );
+
+        renderSenOppfolging();
+        const input = await screen.findByRole("textbox", {
+          name: "Begrunnelse (valgfritt)",
+        });
+        expect(input).to.have.property("value", "Lagret begrunnelse");
+        await changeTextInput(input, text);
+
+        await waitFor(() =>
+          expect(save).toHaveBeenCalledExactlyOnceWith({ begrunnelse: text }),
+        );
+      },
+    );
+
+    it.each([200, 500])(
+      "sletter utkast bare etter vellykket innsending (HTTP %i)",
+      async (status) => {
+        const deleteDraft = vi.fn();
+        mockSenOppfolgingKandidat([senOppfolgingKandidatMock]);
+        mockServer.use(
+          http.get("*/api/draft/senoppfolging-vurdering", () =>
+            HttpResponse.json({ begrunnelse: "Lagret begrunnelse" }),
+          ),
+          http.delete("*/api/draft/senoppfolging-vurdering", () => {
+            deleteDraft();
+            return new HttpResponse(null, { status: 200 });
+          }),
+          http.post(
+            `*${ISMEROPPFOLGING_ROOT}/senoppfolging/kandidater/${senOppfolgingKandidatMock.uuid}/vurderinger`,
+            () =>
+              status === 200
+                ? HttpResponse.json(ferdigbehandletKandidatMock)
+                : new HttpResponse(null, { status }),
+          ),
+        );
+
+        renderSenOppfolging();
+        await screen.findByRole("textbox", { name: "Begrunnelse (valgfritt)" });
+        await clickButton(vurderingButtonText);
+
+        if (status === 200) {
+          await waitFor(() => expect(deleteDraft).toHaveBeenCalledOnce());
+          expect(
+            queryClient.getQueryData(
+              draftQueryKeys.draft(
+                Draft.SENOPPFOLGING_VURDERING,
+                ARBEIDSTAKER_DEFAULT.personIdent,
+              ),
+            ),
+          ).to.equal(null);
+        } else {
+          await screen.findByText(/Det skjedde en uventet feil/);
+          expect(deleteDraft).not.toHaveBeenCalled();
+          expect(
+            screen.getByRole("textbox", { name: "Begrunnelse (valgfritt)" }),
+          ).to.have.property("value", "Lagret begrunnelse");
+        }
+      },
+    );
   });
 
   it("Viser infotekst når bruker ikke har fått varsel eller svart", () => {
@@ -209,7 +299,9 @@ describe("Sen oppfolging", () => {
     mockSenOppfolgingKandidat([senOppfolgingKandidatMock]);
     renderSenOppfolging();
 
-    const begrunnelseInput = getTextInput("Begrunnelse (valgfritt)");
+    const begrunnelseInput = await screen.findByRole("textbox", {
+      name: "Begrunnelse (valgfritt)",
+    });
     await changeTextInput(begrunnelseInput, "En flott begrunnelse");
     await clickButton(vurderingButtonText);
 
