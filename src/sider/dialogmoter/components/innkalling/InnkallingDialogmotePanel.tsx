@@ -80,8 +80,12 @@ interface Props {
 export default function InnkallingDialogmotePanel({
   aktivtDialogmote,
 }: Props): ReactElement {
-  const { brukerKanIkkeVarslesDigitalt, isError: isKontaktinfoError } =
-    useKontaktinfoQuery();
+  const {
+    data: kontaktinfo,
+    brukerKanIkkeVarslesDigitalt,
+    isError: isKontaktinfoError,
+  } = useKontaktinfoQuery();
+  const isKontaktinfoUkjent = isKontaktinfoError && !kontaktinfo;
   const { isKandidat, avvent } = useDialogmotekandidat();
   const { data: motebehovData } = useMotebehovQuery();
   const [visAvventModal, setVisAvventModal] = useState(false);
@@ -130,14 +134,14 @@ export default function InnkallingDialogmotePanel({
             ) : undefined
           }
         >
-          {isKontaktinfoError ? (
+          {brukerKanIkkeVarslesDigitalt ? (
+            <BrukerKanIkkeVarslesPapirpostAdvarsel />
+          ) : isKontaktinfoUkjent ? (
             <LocalAlert status="warning" size="small" className="mb-4">
               <LocalAlert.Header>
                 <LocalAlert.Title>{texts.kontaktinfoFeilet}</LocalAlert.Title>
               </LocalAlert.Header>
             </LocalAlert>
-          ) : brukerKanIkkeVarslesDigitalt ? (
-            <BrukerKanIkkeVarslesPapirpostAdvarsel />
           ) : null}
 
           <div className="flex flex-row gap-4">
