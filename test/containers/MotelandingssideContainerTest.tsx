@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import Motelandingsside from "@/sider/dialogmoter/Motelandingsside";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { dialogmoterQueryKeys } from "@/sider/dialogmoter/hooks/dialogmoteQueryHooks";
 import {
   ARBEIDSTAKER_DEFAULT,
   LEDERE_DEFAULT,
   VEILEDER_IDENT_DEFAULT,
 } from "@/mocks/common/mockConstants";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { stubTilgangApi } from "../stubs/stubIstilgangskontroll";
 import { tilgangQueryKeys } from "@/data/tilgang/tilgangQueryHooks";
 import { tilgangBrukerMock } from "@/mocks/istilgangskontroll/tilgangtilbrukerMock";
@@ -29,9 +29,12 @@ import {
 import { defaultFormValue } from "@/mocks/syfomotebehov/motebehovMock";
 import { dialogmoteIkkeAktuellQueryKeys } from "@/sider/dialogmoter/hooks/useGetDialogmoteIkkeAktuell";
 import { renderWithRouter } from "../testRouterUtils";
+import { http, HttpResponse } from "msw";
+import { SYFOPERSON_ROOT } from "@/apiConstants";
+import { mockServer } from "../setup";
 
 const fnr = ARBEIDSTAKER_DEFAULT.personIdent;
-let queryClient: any;
+let queryClient: QueryClient;
 
 const motebehovData: MotebehovVeilederDTO[] = [
   {
@@ -130,5 +133,46 @@ describe("MotelandingssideSide", () => {
         name: "Planlegg nytt dialogmøte",
       }),
     ).to.exist;
+  });
+
+  it("viser møteoversikten mens kontaktinformasjon lastes og hvis hentingen feiler", async () => {
+    const kontaktinfoKey = brukerQueryKeys.kontaktinfo(fnr);
+    queryClient.removeQueries({ queryKey: kontaktinfoKey });
+    queryClient.setQueryDefaults(kontaktinfoKey, { retry: false });
+    queryClient.setQueryData(tilgangQueryKeys.tilgang(fnr), tilgangBrukerMock);
+    let respond: () => void = () => undefined;
+    const responseReady = new Promise<void>((resolve) => {
+      respond = resolve;
+    });
+    mockServer.use(
+      http.get(`*${SYFOPERSON_ROOT}/person/kontaktinformasjon`, async () => {
+        await responseReady;
+        return new HttpResponse(null, { status: 500 });
+      }),
+    );
+
+    renderMotelandingsside();
+
+    try {
+      expect(
+        await screen.findByRole("heading", {
+          name: "Planlegg nytt dialogmøte",
+        }),
+      ).toBeTruthy();
+    } finally {
+      respond();
+    }
+
+    expect(
+      await screen.findByText(
+        "Kunne ikke sjekke om innbyggeren kan varsles digitalt",
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Nytt dialogmøte" }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByText("Innbyggeren kan ikke varsles digitalt"),
+    ).toBeNull();
   });
 });
