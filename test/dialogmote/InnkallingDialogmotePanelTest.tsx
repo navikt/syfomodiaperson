@@ -4,7 +4,7 @@ import dayjs from "dayjs";
 import InnkallingDialogmotePanel from "@/sider/dialogmoter/components/innkalling/InnkallingDialogmotePanel";
 import { texts as brukerKanIkkeVarslesPapirpostTexts } from "../../src/sider/dialogmoter/components/BrukerKanIkkeVarslesPapirpostAdvarsel";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { screen } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ValgtEnhetContext } from "@/context/ValgtEnhetContext";
 import { createMellomlagretReferat, navEnhet } from "./testData";
@@ -25,7 +25,7 @@ import { KontaktinfoDTO } from "@/data/navbruker/types/BrukerinfoDTO";
 import { renderWithRouter } from "../testRouterUtils";
 import { mockServer } from "../setup";
 import { http, HttpResponse } from "msw";
-import { ISDIALOGMOTE_ROOT } from "@/apiConstants";
+import { ISDIALOGMOTE_ROOT, SYFOPERSON_ROOT } from "@/apiConstants";
 
 let queryClient: QueryClient;
 
@@ -79,6 +79,38 @@ describe("InnkallingDialogmotePanel", () => {
           brukerKanIkkeVarslesPapirpostTexts.papirpostDialogmote,
         ),
       ).to.exist;
+    });
+    it("viser fortsatt advarsel om fysisk brev når refetch av kontaktinfo feiler", async () => {
+      const kontaktinfoQueryKey = brukerQueryKeys.kontaktinfo(
+        ARBEIDSTAKER_DEFAULT.personIdent,
+      );
+      queryClient.setQueryDefaults(kontaktinfoQueryKey, { retry: false });
+      mockServer.use(
+        http.get(`*${SYFOPERSON_ROOT}/person/kontaktinformasjon`, () =>
+          HttpResponse.json({}, { status: 500 }),
+        ),
+      );
+      renderInnkallingDialogmotePanel(brukerKanIkkeVarsles);
+
+      await act(async () => {
+        await queryClient.refetchQueries({ queryKey: kontaktinfoQueryKey });
+        // React Query notifies observers in a scheduled batch after the fetch settles
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+
+      expect(queryClient.getQueryState(kontaktinfoQueryKey)?.status).to.equal(
+        "error",
+      );
+      expect(
+        screen.getByRole("heading", {
+          name: brukerKanIkkeVarslesPapirpostTexts.title,
+        }),
+      ).to.exist;
+      expect(
+        screen.queryByText(
+          "Kunne ikke sjekke om innbyggeren kan varsles digitalt",
+        ),
+      ).to.not.exist;
     });
     it("viser knapp til Dialogmoteinkalling når bruker ikke kan varsles", async () => {
       renderInnkallingDialogmotePanel(brukerKanIkkeVarsles);
