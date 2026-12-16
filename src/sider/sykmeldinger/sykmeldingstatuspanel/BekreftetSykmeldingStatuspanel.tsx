@@ -19,6 +19,7 @@ const texts = {
     tittel: "Status",
     frilanser: ["Jeg er frilanser", "jobb som frilanser"],
     arbeidstaker: ["Jeg er ansatt", "jobb hos en arbeidsgiver"],
+    vernepliktig: "Jeg er vernepliktig",
     arbeidsledig: "Jeg er arbeidsledig",
     naeringsdrivende: [
       "Jeg er selvstendig næringsdrivende",
@@ -53,6 +54,8 @@ const textArbeidssituasjon = (arbeidssituasjon: string) => {
       return texts.status.annet[1];
     case "arbeidstaker-annen-arbeidsgiver.2":
       return texts.status.arbeidstakerAnnenArbeidsgiver;
+    case "vernepliktig.2":
+      return texts.status.vernepliktig;
     case "default":
     default:
       return texts.status.default;
