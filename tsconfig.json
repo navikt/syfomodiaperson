@@ -10,7 +10,6 @@
     "allowImportingTsExtensions": true,
     "noEmit": true,
     "outDir": "./dist",
-    "baseUrl": "./",
     "paths": {
       "@/*": ["./src/*"]
     },
@@ -21,6 +20,5 @@
     "skipLibCheck": true,
     "types": ["vite/client"]
   },
-  "exclude": ["node_modules", "build", "scripts", "acceptance-tests", "jest"],
-  "types": ["typePatches"]
+  "exclude": ["node_modules", "build", "dist", "dist-server"]
 }

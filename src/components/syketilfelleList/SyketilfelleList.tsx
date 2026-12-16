@@ -91,7 +91,10 @@ export function SyketilfelleList() {
                 </div>
 
                 {diagnose?.diagnosekode ? (
-                  <Tooltip content={diagnose.diagnose ?? texts.tooltipFallback}>
+                  <Tooltip
+                    content={diagnose.diagnose ?? texts.tooltipFallback}
+                    maxChar={150}
+                  >
                     <div className="flex">
                       <img src={MedisinskrinImage} alt={texts.imageAlt} />
                       <span className="ml-1">{diagnose.diagnosekode}</span>

@@ -131,7 +131,10 @@ export default function SyketilfelleRadioList({
                   </BodyShort>
                 </div>
                 {diagnose?.diagnosekode && (
-                  <Tooltip content={diagnose.diagnose ?? "Ukjent diagnosenavn"}>
+                  <Tooltip
+                    content={diagnose.diagnose ?? "Ukjent diagnosenavn"}
+                    maxChar={150}
+                  >
                     <div className="flex">
                       <img src={MedisinskrinImage} alt="Medisinskrin" />
                       <span className="ml-1">{diagnose.diagnosekode}</span>
