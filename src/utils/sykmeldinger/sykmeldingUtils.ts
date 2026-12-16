@@ -144,6 +144,8 @@ export const arbeidsgivernavnEllerArbeidssituasjon = (
       return "Selvstendig næringsdrivende";
     case ArbeidssituasjonType.FRILANSER:
       return "Frilanser";
+    case ArbeidssituasjonType.VERNEPLIKTIG:
+      return "Vernepliktig";
     default:
       return "Ukjent";
   }
