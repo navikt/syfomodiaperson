@@ -9,7 +9,7 @@ export default defineConfig({
   resolve: {
     tsconfigPaths: true,
   },
-  envDir: path.resolve(__dirname, "test"),
+  envDir: path.resolve(import.meta.dirname, "test"),
   plugins: [svgr({ include: "**/*.svg" })],
   test: {
     globals: true,
