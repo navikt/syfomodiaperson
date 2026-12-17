@@ -194,6 +194,8 @@ export const queryClientWithMockData = (): QueryClient => {
     "utenlandsopphold-innvilget",
     "utenlandsopphold-delvis-innvilget",
     "utenlandsopphold-avslag",
+    "dialogmote-innkalling",
+    "dialogmote-endre",
   ] as const;
   draftCategories.forEach((category) => {
     queryClient.setQueryData(

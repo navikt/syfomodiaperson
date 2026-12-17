@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { NoNarmesteLederAlert } from "@/sider/dialogmoter/components/innkalling/NoNarmestLederAlert";
 import { useValgtPersonident } from "@/hooks/useValgtBruker";
@@ -12,7 +13,7 @@ import { useEndreDialogmote } from "@/sider/dialogmoter/hooks/useEndreDialogmote
 import { SkjemaInnsendingFeil } from "@/components/SkjemaInnsendingFeil";
 import { useSkjemaValuesToDto } from "@/hooks/dialogmote/useSkjemaValuesToDto";
 import { EndreSkjemaValues } from "@/sider/dialogmoter/types/skjemaTypes";
-import { Box, Button } from "@navikt/ds-react";
+import { Box, Button, Skeleton } from "@navikt/ds-react";
 import { useLedereQuery } from "@/data/leder/ledereQueryHooks";
 import { narmesteLederForVirksomhet } from "@/utils/ledereUtils";
 import { Forhandsvisning } from "@/components/Forhandsvisning";
@@ -33,6 +34,23 @@ import dayjs from "dayjs";
 import { ApiErrorException } from "@/api/errors";
 import { harEndringer } from "@/utils/dialogmoteUtils";
 import { useAvlysningDocument } from "@/hooks/dialogmote/document/useAvlysningDocument";
+import { Draft, useDraftQuery } from "@/hooks/useDraftQuery";
+import { useAutoSaveDraft } from "@/hooks/useAutoSaveDraft";
+import { DraftSaveStatus } from "@/components/DraftSaveStatus";
+
+/** Draft of an endring of a dialogmote. Behandler selection is not stored. */
+export interface EndreDialogmoteDraftDTO {
+  dialogmoteUuid: string;
+  dialogmoteUpdatedAt: string;
+  dato?: string;
+  klokkeslett?: string;
+  sted?: string;
+  videoLink?: string;
+  begrunnelseArbeidstaker?: string;
+  begrunnelseArbeidsgiver?: string;
+  fritekstBehandler?: string;
+  begrunnelseAvlysningBehandler?: string;
+}
 
 export const texts = {
   send: "Send",
@@ -74,11 +92,61 @@ function isBadRequest(error: unknown): boolean {
 export const MAX_LENGTH_ENDRE_BEGRUNNELSE = 2000;
 export const MAX_LENGTH_AVLYSNING_BEHANDLER = 500;
 
+function isBehandlerField(name: string): boolean {
+  const [fieldName] = name.split(".");
+  return fieldName === "behandler" || fieldName === "nyBehandler";
+}
+
+function toEndreDialogmoteDraft(
+  dialogmote: DialogmoteDTO,
+  values: EndreSkjemaValues,
+): EndreDialogmoteDraftDTO {
+  return {
+    dialogmoteUuid: dialogmote.uuid,
+    dialogmoteUpdatedAt: dialogmote.updatedAt,
+    dato: values.dato,
+    klokkeslett: values.klokkeslett,
+    sted: values.sted,
+    videoLink: values.videoLink,
+    begrunnelseArbeidstaker: values.begrunnelseArbeidstaker,
+    begrunnelseArbeidsgiver: values.begrunnelseArbeidsgiver,
+    fritekstBehandler: values.fritekstBehandler,
+    begrunnelseAvlysningBehandler: values.begrunnelseAvlysningBehandler,
+  };
+}
+
 interface Props {
   dialogmote: DialogmoteDTO;
 }
 
+/** Form for endring of a dialogmote. Restores a draft only if the dialogmote is unchanged since the draft was saved. */
 export default function EndreDialogmoteSkjema({ dialogmote }: Props) {
+  const draftQuery = useDraftQuery<EndreDialogmoteDraftDTO>(
+    Draft.DIALOGMOTE_ENDRE,
+  );
+
+  if (draftQuery.isPending) {
+    return (
+      <Box background="default" padding="space-24" className="mb-2">
+        <Skeleton variant="rounded" height={400} />
+      </Box>
+    );
+  }
+
+  const isDraftForCurrentDialogmote =
+    draftQuery.data?.dialogmoteUuid === dialogmote.uuid &&
+    draftQuery.data?.dialogmoteUpdatedAt === dialogmote.updatedAt;
+  const draft = isDraftForCurrentDialogmote ? draftQuery.data : undefined;
+
+  return <EndreDialogmoteSkjemaForm dialogmote={dialogmote} draft={draft} />;
+}
+
+interface FormProps {
+  dialogmote: DialogmoteDTO;
+  draft: EndreDialogmoteDraftDTO | undefined;
+}
+
+function EndreDialogmoteSkjemaForm({ dialogmote, draft }: FormProps) {
   const { sted, arbeidsgiver, tid, uuid, behandler, videoLink } = dialogmote;
   const fnr = useValgtPersonident();
   const { currentLedere } = useLedereQuery();
@@ -102,11 +170,15 @@ export default function EndreDialogmoteSkjema({ dialogmote }: Props) {
 
   const methods = useForm<EndreSkjemaValues>({
     defaultValues: {
-      dato: dayjs(tid).format("YYYY-MM-DD"),
-      klokkeslett: dayjs(tid).format("HH:mm"),
-      sted,
+      dato: draft?.dato ?? dayjs(tid).format("YYYY-MM-DD"),
+      klokkeslett: draft?.klokkeslett ?? dayjs(tid).format("HH:mm"),
+      sted: draft?.sted ?? sted,
       behandler,
-      videoLink,
+      videoLink: draft?.videoLink ?? videoLink,
+      begrunnelseArbeidstaker: draft?.begrunnelseArbeidstaker,
+      begrunnelseArbeidsgiver: draft?.begrunnelseArbeidsgiver,
+      fritekstBehandler: draft?.fritekstBehandler,
+      begrunnelseAvlysningBehandler: draft?.begrunnelseAvlysningBehandler,
     },
   });
   const {
@@ -118,6 +190,17 @@ export default function EndreDialogmoteSkjema({ dialogmote }: Props) {
     formState: { errors },
     watch,
   } = methods;
+  const { query, saveDraft, clearDraft, savedTime, isSaveError } =
+    useAutoSaveDraft<EndreDialogmoteDraftDTO>(Draft.DIALOGMOTE_ENDRE);
+
+  useEffect(() => {
+    const subscription = watch((_, { name }) => {
+      if (name && !isBehandlerField(name)) {
+        saveDraft(toEndreDialogmoteDraft(dialogmote, getValues()));
+      }
+    });
+    return () => subscription.unsubscribe();
+  }, [watch, getValues, saveDraft, dialogmote]);
 
   function trimTextareaValues(
     name:
@@ -184,7 +267,9 @@ export default function EndreDialogmoteSkjema({ dialogmote }: Props) {
       return;
     }
     const dialogmoteEndring = toDialogmoteEndring(values);
-    endreDialogmote.mutate(dialogmoteEndring);
+    endreDialogmote.mutate(dialogmoteEndring, {
+      onSuccess: () => void clearDraft(),
+    });
   };
 
   if (endreDialogmote.isSuccess) {
@@ -338,6 +423,11 @@ export default function EndreDialogmoteSkjema({ dialogmote }: Props) {
               />
             </div>
           )}
+          <DraftSaveStatus
+            isLoadError={query.isError}
+            isSaveError={isSaveError}
+            savedTime={savedTime}
+          />
           {(errors.root?.ingenEndring || endreDialogmote.isError) && (
             <SkjemaInnsendingFeil
               error={endreDialogmote.error}

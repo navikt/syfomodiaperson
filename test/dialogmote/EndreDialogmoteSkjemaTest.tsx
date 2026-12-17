@@ -11,7 +11,7 @@ import {
   getTextInput,
   getTooLongText,
 } from "../testUtils";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, Mock, vi } from "vitest";
 import { stubDialogmoterApi, stubEndreApi } from "../stubs/stubIsdialogmote";
 import {
   dialogmote,
@@ -45,6 +45,8 @@ import { http, HttpResponse } from "msw";
 import { formatDateTimeWithComma } from "@/utils/datoUtils";
 import { ISDIALOGMELDING_ROOT, ISDIALOGMOTE_ROOT } from "@/apiConstants";
 import { defaultErrorTexts } from "@/api/errors";
+import { Draft, draftQueryKeys } from "@/hooks/useDraftQuery";
+import { ARBEIDSTAKER_DEFAULT } from "@/mocks/common/mockConstants";
 
 let queryClient: QueryClient;
 
@@ -840,6 +842,123 @@ describe("EndreDialogmoteSkjemaTest", () => {
     ).to.exist;
     expect(await screen.findByText("Vennligst angi begrunnelse til behandler"))
       .to.exist;
+  });
+
+  describe("Mellomlagring", () => {
+    const draftKey = draftQueryKeys.draft(
+      Draft.DIALOGMOTE_ENDRE,
+      ARBEIDSTAKER_DEFAULT.personIdent,
+    );
+    const draftUrl = "*/api/draft/dialogmote-endre";
+    const savedDraft = {
+      dialogmoteUuid: dialogmote.uuid,
+      dialogmoteUpdatedAt: dialogmote.updatedAt,
+      dato: endretMote.datoAsISODateString,
+      klokkeslett: endretMote.klokkeslett,
+      sted: endretMote.sted,
+      videoLink: endretMote.videolink,
+      begrunnelseArbeidstaker: moteTekster.fritekstTilArbeidstaker,
+      begrunnelseArbeidsgiver: moteTekster.fritekstTilArbeidsgiver,
+    };
+    let saveDraft: Mock<(draft: unknown) => void>;
+    let deleteDraft: Mock<() => void>;
+
+    beforeEach(() => {
+      saveDraft = vi.fn();
+      deleteDraft = vi.fn();
+      mockServer.use(
+        http.put(draftUrl, async ({ request }) => {
+          const draft = await request.json();
+          saveDraft(draft);
+          return HttpResponse.json(draft);
+        }),
+        http.delete(draftUrl, () => {
+          deleteDraft();
+          return new HttpResponse(null, { status: 204 });
+        }),
+      );
+    });
+
+    it("fyller ut skjema fra utkast og sender endring med verdiene", async () => {
+      queryClient.setQueryData(draftKey, savedDraft);
+      stubEndreApi(dialogmote.uuid);
+      renderEndreDialogmoteSkjema(dialogmote);
+
+      expect(getTextInput("Dato")).to.have.property("value", endretMote.dato);
+      expect(screen.getByDisplayValue(endretMote.klokkeslett)).to.exist;
+      expect(screen.getByDisplayValue(endretMote.sted)).to.exist;
+      expect(screen.getByDisplayValue(endretMote.videolink)).to.exist;
+      expect(screen.getByDisplayValue(moteTekster.fritekstTilArbeidstaker)).to
+        .exist;
+      expect(screen.getByDisplayValue(moteTekster.fritekstTilArbeidsgiver)).to
+        .exist;
+
+      await clickButton("Send");
+
+      await waitFor(() => {
+        const endreMutation = queryClient.getMutationCache().getAll()[0];
+        const endring = endreMutation?.state
+          .variables as unknown as EndreDialogmoteDTO;
+        expect(endring.tid).to.equal(endretMote.datoTid);
+        expect(endring.sted).to.equal(endretMote.sted);
+        expect(endring.videoLink).to.equal(endretMote.videolink);
+      });
+    });
+
+    it.each([
+      ["et annet dialogmøte", { dialogmoteUuid: "annet-mote" }],
+      [
+        "et dialogmøte som er endret etter at utkastet ble lagret",
+        { dialogmoteUpdatedAt: "2021-05-01T10:00:00.000" },
+      ],
+    ])("ignorerer utkast for %s", (_, draftOverride) => {
+      queryClient.setQueryData(draftKey, {
+        ...savedDraft,
+        ...draftOverride,
+      });
+      renderEndreDialogmoteSkjema(dialogmote);
+
+      expect(screen.getByDisplayValue(dialogmote.sted)).to.exist;
+      expect(screen.queryByDisplayValue(endretMote.sted)).to.not.exist;
+      expect(screen.queryByDisplayValue(moteTekster.fritekstTilArbeidstaker)).to
+        .not.exist;
+    });
+
+    it("lagrer utkast for dialogmøtet når skjema endres", async () => {
+      renderEndreDialogmoteSkjema(dialogmote);
+
+      fireEvent.change(getTextInput("Begrunnelse til arbeidstakeren"), {
+        target: { value: "Ny begrunnelse" },
+      });
+
+      await waitFor(() =>
+        expect(saveDraft).toHaveBeenCalledExactlyOnceWith({
+          dialogmoteUuid: dialogmote.uuid,
+          dialogmoteUpdatedAt: dialogmote.updatedAt,
+          dato: "2021-05-10",
+          klokkeslett: "09:00",
+          sted: dialogmote.sted,
+          videoLink: "",
+          begrunnelseArbeidstaker: "Ny begrunnelse",
+          begrunnelseArbeidsgiver: "",
+        }),
+      );
+      expect(await screen.findByText(/Utkast lagret/)).to.exist;
+    });
+
+    it("sletter utkast etter at endring er sendt", async () => {
+      queryClient.setQueryData(draftKey, savedDraft);
+      stubEndreApi(dialogmote.uuid);
+      renderEndreDialogmoteSkjema(dialogmote);
+
+      await clickButton("Send");
+
+      await waitFor(() => expect(deleteDraft).toHaveBeenCalledOnce());
+      await waitFor(() =>
+        expect(queryClient.getQueryData(draftKey)).to.equal(null),
+      );
+      expect(saveDraft).not.toHaveBeenCalled();
+    });
   });
 });
 

@@ -53,6 +53,10 @@ function toDraftCachekey(
       return `draft:utenlandsopphold:henleggelse:${veilederIdent}:${personident}`;
     case Draft.UTENLANDSOPPHOLD_INNVILGET:
       return `draft:utenlandsopphold:innvilget:${veilederIdent}:${personident}`;
+    case Draft.DIALOGMOTE_INNKALLING:
+      return `draft:dialogmote:innkalling:${veilederIdent}:${personident}`;
+    case Draft.DIALOGMOTE_ENDRE:
+      return `draft:dialogmote:endre:${veilederIdent}:${personident}`;
   }
 }
 

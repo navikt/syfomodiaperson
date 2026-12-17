@@ -41,6 +41,7 @@ import { mockPensjonPenUforegrad } from "@/mocks/uforegrad/mockUforegrad";
 import { mockSyfooppfolgingsplanbackend } from "@/mocks/syfooppfolgingsplanbackend/mockSyfooppfolgingsplanbackend";
 import { mockBehandlerdialogDraft } from "@/mocks/draft/mockBehandlerdialogDraft";
 import { mockDraftText } from "@/mocks/draft/mockDraftText";
+import { mockDialogmoteDraft } from "@/mocks/draft/mockDialogmoteDraft";
 import { mockAapSaker } from "@/mocks/aap/mockAapSaker";
 import { mockTiltak } from "@/mocks/tiltak/mockTiltak";
 
@@ -64,6 +65,7 @@ const handlers = [
   ...mockIsbehandlerdialog,
   ...mockBehandlerdialogDraft,
   ...mockDraftText,
+  ...mockDialogmoteDraft,
   ...mockIsdialogmelding,
   ...mockIsdialogmote,
   ...mockIsdialogmotekandidat,

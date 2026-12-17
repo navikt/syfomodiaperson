@@ -26,7 +26,14 @@ function validerArbeidsgiver(orgNummer?: string): string | undefined {
   return undefined;
 }
 
-const DialogmoteInnkallingVelgVirksomhet = () => {
+interface Props {
+  draftArbeidsgiver?: string;
+}
+
+/** Lets the veileder choose arbeidsgiver. A draft arbeidsgiver is preselected if it is still available. */
+export default function DialogmoteInnkallingVelgVirksomhet({
+  draftArbeidsgiver,
+}: Props) {
   const { currentLedere } = useLedereQuery();
   const { latestOppfolgingstilfelle } = useOppfolgingstilfellePersonQuery();
 
@@ -40,7 +47,11 @@ const DialogmoteInnkallingVelgVirksomhet = () => {
   );
   const virksomheter = [...new Set(virksomheterWithDuplicates)];
   const defaultVirksomhet =
-    virksomheter.length === 1 ? virksomheter[0] : undefined;
+    draftArbeidsgiver && virksomheter.includes(draftArbeidsgiver)
+      ? draftArbeidsgiver
+      : virksomheter.length === 1
+        ? virksomheter[0]
+        : undefined;
   const { field, fieldState } = useController<
     DialogmoteInnkallingSkjemaValues,
     "arbeidsgiver"
@@ -87,5 +98,4 @@ const DialogmoteInnkallingVelgVirksomhet = () => {
       )}
     </div>
   );
-};
-export default DialogmoteInnkallingVelgVirksomhet;
+}

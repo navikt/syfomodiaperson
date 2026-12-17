@@ -1,8 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, Mock, vi } from "vitest";
 import { texts as valideringsTexts } from "@/utils/valideringUtils";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { dialogmoteRoutePath } from "@/AppRouter";
-import { stubInnkallingApi } from "../../stubs/stubIsdialogmote";
+import {
+  stubDialogmoterApi,
+  stubInnkallingApi,
+} from "../../stubs/stubIsdialogmote";
 import {
   arbeidsgiver,
   arbeidstaker,
@@ -10,7 +13,7 @@ import {
   moteTekster,
   navEnhet,
 } from "../testData";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { changeTextInput, clickButton, getTextInput } from "../../testUtils";
 import { expectedInnkallingDocuments } from "../testDataDocuments";
 import { queryClientWithMockData } from "../../testQueryClient";
@@ -37,6 +40,9 @@ import DialogmoteInnkallingSkjema, {
 import { behandlereQueryKeys } from "@/data/behandler/behandlereQueryHooks";
 import { BehandlerDTO, BehandlerType } from "@/data/behandler/BehandlerDTO";
 import { StoreKey } from "@/hooks/useLocalStorageState";
+import { Draft, draftQueryKeys } from "@/hooks/useDraftQuery";
+import { mockServer } from "../../setup";
+import { http, HttpResponse } from "msw";
 
 let queryClient: QueryClient;
 
@@ -358,6 +364,139 @@ describe("DialogmoteInnkallingSkjema", () => {
     expect(
       screen.getByText(getInnkallingTexts(Malform.NYNORSK).arbeidstaker.intro2),
     ).to.exist;
+  });
+
+  describe("Mellomlagring", () => {
+    const draftKey = draftQueryKeys.draft(
+      Draft.DIALOGMOTE_INNKALLING,
+      ARBEIDSTAKER_DEFAULT.personIdent,
+    );
+    const draftUrl = "*/api/draft/dialogmote-innkalling";
+    const savedDraft = {
+      arbeidsgiver: arbeidsgiver.orgnr,
+      dato: mote.datoAsISODateString,
+      klokkeslett: mote.klokkeslett,
+      sted: mote.sted,
+      videoLink: mote.videolink,
+      fritekstArbeidstaker: moteTekster.fritekstTilArbeidstaker,
+      fritekstArbeidsgiver: moteTekster.fritekstTilArbeidsgiver,
+    };
+    let saveDraft: Mock<(draft: unknown) => void>;
+    let deleteDraft: Mock<() => void>;
+
+    beforeEach(() => {
+      saveDraft = vi.fn();
+      deleteDraft = vi.fn();
+      stubDialogmoterApi();
+      mockServer.use(
+        http.put(draftUrl, async ({ request }) => {
+          const draft = await request.json();
+          saveDraft(draft);
+          return HttpResponse.json(draft);
+        }),
+        http.delete(draftUrl, () => {
+          deleteDraft();
+          return new HttpResponse(null, { status: 204 });
+        }),
+      );
+    });
+
+    it("fyller ut skjema fra utkast og sender innkalling med verdiene", async () => {
+      queryClient.setQueryData(draftKey, savedDraft);
+      stubInnkallingApi();
+      renderDialogmoteInnkallingSkjema();
+
+      expect(
+        screen.getByRole<HTMLInputElement>("radio", {
+          name: `Fant ikke virksomhetsnavn for ${arbeidsgiver.orgnr}`,
+        }).checked,
+      ).to.be.true;
+      expect(getTextInput("Dato")).to.have.property("value", mote.dato);
+      expect(screen.getByDisplayValue(mote.klokkeslett)).to.exist;
+      expect(screen.getByDisplayValue(mote.sted)).to.exist;
+      expect(screen.getByDisplayValue(mote.videolink)).to.exist;
+      expect(screen.getByDisplayValue(moteTekster.fritekstTilArbeidstaker)).to
+        .exist;
+      expect(screen.getByDisplayValue(moteTekster.fritekstTilArbeidsgiver)).to
+        .exist;
+
+      fireEvent.click(screen.getByRole("radio", { name: "Ingen behandler" }));
+      await clickButton("Send innkallingene");
+
+      await waitFor(() => {
+        const innkallingMutation = queryClient.getMutationCache().getAll()[0];
+        const innkalling = innkallingMutation?.state
+          .variables as unknown as DialogmoteInnkallingDTO;
+        expect(innkalling.arbeidsgiver.virksomhetsnummer).to.equal(
+          arbeidsgiver.orgnr,
+        );
+        expect(innkalling.tidSted).to.deep.equal({
+          sted: mote.sted,
+          tid: mote.datoTid,
+          videoLink: mote.videolink,
+        });
+      });
+    });
+
+    it("velger ikke arbeidsgiver fra utkast som ikke lenger er tilgjengelig", () => {
+      queryClient.setQueryData(draftKey, {
+        ...savedDraft,
+        arbeidsgiver: "999999999",
+      });
+      renderDialogmoteInnkallingSkjema();
+
+      const arbeidsgiverRadioGroup = screen.getByRole("radiogroup", {
+        name: "Arbeidsgiver",
+      });
+      expect(
+        within(arbeidsgiverRadioGroup).queryByRole("radio", { checked: true }),
+      ).to.not.exist;
+      expect(screen.getByDisplayValue(mote.sted)).to.exist;
+    });
+
+    it("lagrer utkast når skjema endres, uten valgt behandler", async () => {
+      renderDialogmoteInnkallingSkjema();
+
+      fireEvent.click(
+        screen.getByRole("radio", {
+          name: `Fant ikke virksomhetsnavn for ${arbeidsgiver.orgnr}`,
+        }),
+      );
+      fireEvent.click(screen.getByRole("radio", { name: "Ingen behandler" }));
+      const fritekstInput = getTextInput(texts.arbeidstakerLabel);
+      fireEvent.change(fritekstInput, { target: { value: "  Hei  " } });
+      fireEvent.blur(fritekstInput);
+      fireEvent.change(getTextInput("Sted"), {
+        target: { value: mote.sted },
+      });
+
+      await waitFor(() =>
+        expect(saveDraft).toHaveBeenCalledExactlyOnceWith({
+          arbeidsgiver: arbeidsgiver.orgnr,
+          klokkeslett: "",
+          sted: mote.sted,
+          videoLink: "",
+          fritekstArbeidstaker: "Hei",
+          fritekstArbeidsgiver: "",
+        }),
+      );
+      expect(await screen.findByText(/Utkast lagret/)).to.exist;
+    });
+
+    it("sletter utkast etter at innkalling er sendt", async () => {
+      queryClient.setQueryData(draftKey, savedDraft);
+      stubInnkallingApi();
+      renderDialogmoteInnkallingSkjema();
+
+      fireEvent.click(screen.getByRole("radio", { name: "Ingen behandler" }));
+      await clickButton("Send innkallingene");
+
+      await waitFor(() => expect(deleteDraft).toHaveBeenCalledOnce());
+      await waitFor(() =>
+        expect(queryClient.getQueryData(draftKey)).to.equal(null),
+      );
+      expect(saveDraft).not.toHaveBeenCalled();
+    });
   });
 });
 

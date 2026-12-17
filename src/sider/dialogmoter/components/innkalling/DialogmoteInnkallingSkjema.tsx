@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import DialogmoteInnkallingVelgVirksomhet from "./virksomhet/DialogmoteInnkallingVelgVirksomhet";
 import { validerKlokkeslett, validerVideoLink } from "@/utils/valideringUtils";
 import {
@@ -18,7 +18,7 @@ import { BehandlerDTO } from "@/data/behandler/BehandlerDTO";
 import { behandlerNavn } from "@/utils/behandlerUtils";
 import { useSkjemaValuesToDto } from "@/hooks/dialogmote/useSkjemaValuesToDto";
 import { TidStedSkjemaValues } from "@/sider/dialogmoter/types/skjemaTypes";
-import { Box, Button, InfoCard } from "@navikt/ds-react";
+import { Box, Button, InfoCard, Skeleton } from "@navikt/ds-react";
 import { ExclamationmarkTriangleIcon } from "@navikt/aksel-icons";
 import MalformRadioGroup from "@/components/MalformRadioGroup";
 import { useKontaktinfoQuery } from "@/data/navbruker/navbrukerQueryHooks";
@@ -34,6 +34,9 @@ import TextareaField from "@/sider/dialogmoter/components/TextareaField";
 import DialogmoteFrist from "@/sider/dialogmoter/components/DialogmoteFrist";
 import { useOppfolgingstilfellePersonQuery } from "@/data/oppfolgingstilfelle/person/oppfolgingstilfellePersonQueryHooks";
 import { DialogmoteInnkallingBehandler } from "@/sider/dialogmoter/components/innkalling/DialogmoteInnkallingBehandler";
+import { Draft, useDraftQuery } from "@/hooks/useDraftQuery";
+import { useAutoSaveDraft } from "@/hooks/useAutoSaveDraft";
+import { DraftSaveStatus } from "@/components/DraftSaveStatus";
 
 export interface DialogmoteInnkallingSkjemaValues extends TidStedSkjemaValues {
   fritekstArbeidsgiver: string;
@@ -41,6 +44,18 @@ export interface DialogmoteInnkallingSkjemaValues extends TidStedSkjemaValues {
   fritekstBehandler?: string;
   arbeidsgiver: string;
   behandlerRef: string;
+}
+
+/** Draft of an innkalling. Behandler selection is not stored. */
+export interface DialogmoteInnkallingDraftDTO {
+  arbeidsgiver?: string;
+  dato?: string;
+  klokkeslett?: string;
+  sted?: string;
+  videoLink?: string;
+  fritekstArbeidstaker?: string;
+  fritekstArbeidsgiver?: string;
+  fritekstBehandler?: string;
 }
 
 export const texts = {
@@ -110,7 +125,43 @@ const toInnkalling = (
   return innkalling;
 };
 
+function toInnkallingDraft(
+  values: DialogmoteInnkallingSkjemaValues,
+): DialogmoteInnkallingDraftDTO {
+  return {
+    arbeidsgiver: values.arbeidsgiver,
+    dato: values.dato,
+    klokkeslett: values.klokkeslett,
+    sted: values.sted,
+    videoLink: values.videoLink,
+    fritekstArbeidstaker: values.fritekstArbeidstaker,
+    fritekstArbeidsgiver: values.fritekstArbeidsgiver,
+    fritekstBehandler: values.fritekstBehandler,
+  };
+}
+
+/** Form for innkalling to dialogmote. Restores and autosaves a draft. */
 export default function DialogmoteInnkallingSkjema() {
+  const draftQuery = useDraftQuery<DialogmoteInnkallingDraftDTO>(
+    Draft.DIALOGMOTE_INNKALLING,
+  );
+
+  if (draftQuery.isPending) {
+    return (
+      <Box background="default" padding="space-24" className="mb-2">
+        <Skeleton variant="rounded" height={400} />
+      </Box>
+    );
+  }
+
+  return <DialogmoteInnkallingSkjemaForm draft={draftQuery.data} />;
+}
+
+interface Props {
+  draft: DialogmoteInnkallingDraftDTO | null | undefined;
+}
+
+function DialogmoteInnkallingSkjemaForm({ draft }: Props) {
   const fnr = useValgtPersonident();
   const { brukerKanIkkeVarslesDigitalt } = useKontaktinfoQuery();
   const [selectedBehandler, setSelectedBehandler] = useState<BehandlerDTO>();
@@ -118,7 +169,17 @@ export default function DialogmoteInnkallingSkjema() {
   const { toDialogmoteEndringDto } = useSkjemaValuesToDto();
   const opprettInnkalling = useOpprettInnkallingDialogmote(fnr);
   const { hasActiveOppfolgingstilfelle } = useOppfolgingstilfellePersonQuery();
-  const methods = useForm<DialogmoteInnkallingSkjemaValues>();
+  const methods = useForm<DialogmoteInnkallingSkjemaValues>({
+    defaultValues: {
+      dato: draft?.dato,
+      klokkeslett: draft?.klokkeslett,
+      sted: draft?.sted,
+      videoLink: draft?.videoLink,
+      fritekstArbeidstaker: draft?.fritekstArbeidstaker,
+      fritekstArbeidsgiver: draft?.fritekstArbeidsgiver,
+      fritekstBehandler: draft?.fritekstBehandler,
+    },
+  });
   const {
     register,
     handleSubmit,
@@ -127,6 +188,17 @@ export default function DialogmoteInnkallingSkjema() {
     watch,
     setValue,
   } = methods;
+  const { query, saveDraft, clearDraft, savedTime, isSaveError } =
+    useAutoSaveDraft<DialogmoteInnkallingDraftDTO>(Draft.DIALOGMOTE_INNKALLING);
+
+  useEffect(() => {
+    const subscription = watch((_, { name }) => {
+      if (name && name !== "behandlerRef") {
+        saveDraft(toInnkallingDraft(getValues()));
+      }
+    });
+    return () => subscription.unsubscribe();
+  }, [watch, getValues, saveDraft]);
 
   if (opprettInnkalling.isSuccess) {
     return <Navigate to={moteoversiktRoutePath} />;
@@ -150,7 +222,9 @@ export default function DialogmoteInnkallingSkjema() {
       innkallingDocument,
       selectedBehandler,
     );
-    opprettInnkalling.mutate(dialogmoteInnkalling);
+    opprettInnkalling.mutate(dialogmoteInnkalling, {
+      onSuccess: () => void clearDraft(),
+    });
   };
 
   return (
@@ -159,7 +233,9 @@ export default function DialogmoteInnkallingSkjema() {
       <FormProvider {...methods}>
         <form onSubmit={handleSubmit(submit)} className="flex flex-col gap-4">
           <div>
-            <DialogmoteInnkallingVelgVirksomhet />
+            <DialogmoteInnkallingVelgVirksomhet
+              draftArbeidsgiver={draft?.arbeidsgiver}
+            />
             <DialogmoteInnkallingBehandler
               setSelectedBehandler={setSelectedBehandler}
               selectedbehandler={selectedBehandler}
@@ -281,6 +357,11 @@ export default function DialogmoteInnkallingSkjema() {
               </InfoCard.Message>
             </InfoCard>
           )}
+          <DraftSaveStatus
+            isLoadError={query.isError}
+            isSaveError={isSaveError}
+            savedTime={savedTime}
+          />
           {opprettInnkalling.isError && (
             <SkjemaInnsendingFeil error={opprettInnkalling.error} />
           )}
