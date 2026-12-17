@@ -4,7 +4,11 @@ import Referat, {
 import { DialogmoteDTO } from "@/sider/dialogmoter/types/dialogmoteTypes";
 import { beforeEach, describe, expect, it } from "vitest";
 import { changeTextInput, clickButton, getTextInput } from "../testUtils";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  notifyManager,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
 import { dialogmoteRoutePath } from "@/AppRouter";
 import {
   annenDeltakerFunksjon,
@@ -16,15 +20,22 @@ import {
   narmesteLederNavn,
   referatStandardTekst,
 } from "./testData";
-import { screen } from "@testing-library/react";
+import { act, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { expectedReferatDocument } from "./testDataDocuments";
 import { stubMellomlagreApi } from "../stubs/stubIsdialogmote";
 import { queryClientWithMockData } from "../testQueryClient";
 import { texts as referatTexts } from "@/sider/dialogmoter/components/referat/Referat";
 import { renderWithRouter } from "../testRouterUtils";
 import { MalformProvider } from "@/context/malform/MalformContext";
+import { ledereQueryKeys } from "@/data/leder/ledereQueryHooks";
+import {
+  ARBEIDSTAKER_DEFAULT,
+  LEDERE_DEFAULT,
+} from "@/mocks/common/mockConstants";
 
 let queryClient: QueryClient;
+const ledereQueryKey = ledereQueryKeys.ledere(ARBEIDSTAKER_DEFAULT.personIdent);
 
 describe("ReferatMellomlagreTest", () => {
   beforeEach(() => {
@@ -58,6 +69,9 @@ describe("ReferatMellomlagreTest", () => {
   });
 
   it("preutfyller referat-skjema fra dialogmote med mellomlagret referat", () => {
+    queryClient.setQueryData(ledereQueryKey, [
+      { ...LEDERE_DEFAULT[0], narmesteLederNavn: "Ny registrert leder" },
+    ]);
     renderReferat(dialogmoteMedMellomlagretReferat);
 
     expect(screen.getByDisplayValue(narmesteLederNavn)).to.exist;
@@ -74,6 +88,43 @@ describe("ReferatMellomlagreTest", () => {
     expect(checkedStandardtekst).to.exist;
   });
 
+  describe("når lederoppslaget svarer etter at skjemaet er åpnet", () => {
+    beforeEach(async () => {
+      queryClient.setQueryData(ledereQueryKey, []);
+      renderReferat(dialogmoteMedBehandler);
+      const arbeidsgiver = screen.getByRole("region", {
+        name: "Fra arbeidsgiver:",
+      });
+      await userEvent.click(
+        within(arbeidsgiver).getByRole("button", { name: "Vis mer" }),
+      );
+    });
+
+    it("fyller inn ledernavnet uten å overskrive andre felt", async () => {
+      const situasjonInput = getTextInput("Situasjon og muligheter");
+      await changeTextInput(situasjonInput, moteTekster.situasjonTekst);
+
+      await oppdaterLederoppslag();
+
+      expect(screen.getByDisplayValue(narmesteLederNavn)).toBeDefined();
+      expect(screen.getByDisplayValue(moteTekster.situasjonTekst)).toBe(
+        situasjonInput,
+      );
+    });
+
+    it("lar lederfeltet stå tomt hvis veilederen har tømt det", async () => {
+      const lederInput = screen.getByRole<HTMLInputElement>("textbox", {
+        name: referatTexts.deltakere.arbeidsgiverLabel,
+      });
+      await changeTextInput(lederInput, "Annen deltaker");
+      await changeTextInput(lederInput, "");
+
+      await oppdaterLederoppslag();
+
+      expect(lederInput.value).toBe("");
+    });
+  });
+
   it("preutfyller referat-skjema behandler-deltakelse fra dialogmote", () => {
     renderReferat(dialogmoteMedMellomlagretReferatBehandlerIkkeDeltatt);
 
@@ -87,6 +138,13 @@ describe("ReferatMellomlagreTest", () => {
     expect(behandlerMottarReferatInput.checked).to.be.false;
   });
 });
+
+async function oppdaterLederoppslag() {
+  await act(async () => {
+    queryClient.setQueryData(ledereQueryKey, LEDERE_DEFAULT);
+    await new Promise<void>(notifyManager.schedule);
+  });
+}
 
 const renderReferat = (dialogmoteDTO: DialogmoteDTO) => {
   return renderWithRouter(
