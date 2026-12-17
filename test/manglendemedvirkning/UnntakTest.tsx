@@ -1,8 +1,11 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { defaultForhandsvarselVurdering } from "./manglendeMedvirkningTestData";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  createManglendeMedvirkningVurdering,
+  defaultForhandsvarselVurdering,
+} from "./manglendeMedvirkningTestData";
 import { manglendeMedvirkningPath } from "@/AppRouter";
-import { screen, waitFor } from "@testing-library/react";
-import { changeTextInput, clickButton, getTextInput } from "../testUtils";
+import { screen, waitFor, within } from "@testing-library/react";
+import { changeTextInput, clickButton } from "../testUtils";
 import {
   UnntakVurdering,
   VurderingResponseDTO,
@@ -19,6 +22,10 @@ import { NotificationProvider } from "@/context/notification/NotificationContext
 import UnntakSide from "@/sider/manglendemedvirkning/unntak/UnntakSide";
 import { queryClientWithMockData } from "../testQueryClient";
 import { manglendeMedvirkningQueryKeys } from "@/data/manglendemedvirkning/manglendeMedvirkningQueryHooks";
+import { Draft, draftQueryKeys } from "@/hooks/useDraftQuery";
+import { http, HttpResponse } from "msw";
+import { mockServer } from "../setup";
+import { ISMANGLENDEMEDVIRKNING_ROOT } from "@/apiConstants";
 
 let queryClient: QueryClient;
 
@@ -38,6 +45,12 @@ const renderUnntakSide = () => {
   );
 };
 
+const draftKey = draftQueryKeys.draft(
+  Draft.MANGLENDEMEDVIRKNING_UNNTAK,
+  ARBEIDSTAKER_DEFAULT.personIdent,
+);
+const draftUrl = "*/api/draft/manglendemedvirkning-unntak";
+
 function mockVurdering(vurdering?: VurderingResponseDTO) {
   queryClient.setQueryData(
     manglendeMedvirkningQueryKeys.manglendeMedvirkning(
@@ -53,14 +66,14 @@ describe("Manglendemedvirkning Unntak", () => {
   });
 
   describe("UnntakSkjema", () => {
-    it("Viser unntak skjema", () => {
+    it("Viser unntak skjema", async () => {
       mockVurdering(defaultForhandsvarselVurdering);
 
       renderUnntakSide();
 
       expect(screen.getByText("Unntak fra medvirkningsplikten")).to.exist;
       expect(
-        screen.getByRole("textbox", {
+        await screen.findByRole("textbox", {
           name: "Begrunnelse (obligatorisk)",
         }),
       ).to.exist;
@@ -88,7 +101,9 @@ describe("Manglendemedvirkning Unntak", () => {
       renderUnntakSide();
 
       const begrunnelse = "En begrunnelse";
-      const begrunnelseInput = getTextInput("Begrunnelse (obligatorisk)");
+      const begrunnelseInput = await screen.findByRole("textbox", {
+        name: "Begrunnelse (obligatorisk)",
+      });
       await changeTextInput(begrunnelseInput, begrunnelse);
 
       await clickButton("Sett unntak");
@@ -113,6 +128,83 @@ describe("Manglendemedvirkning Unntak", () => {
           document: expectedRequestBody.document,
         });
       });
+    });
+  });
+
+  describe("Utkast", () => {
+    beforeEach(() => {
+      mockVurdering(defaultForhandsvarselVurdering);
+    });
+
+    it("fyller ut begrunnelse fra utkast", async () => {
+      queryClient.setQueryData(draftKey, { begrunnelse: "Lagret begrunnelse" });
+
+      renderUnntakSide();
+
+      expect(
+        await screen.findByRole("textbox", {
+          name: "Begrunnelse (obligatorisk)",
+        }),
+      ).to.have.property("value", "Lagret begrunnelse");
+    });
+
+    it("lagrer utkast når begrunnelse endres", async () => {
+      const saveDraft = vi.fn();
+      mockServer.use(
+        http.put(draftUrl, async ({ request }) => {
+          const draft = await request.json();
+          saveDraft(draft);
+          return HttpResponse.json(draft);
+        }),
+      );
+      renderUnntakSide();
+
+      const begrunnelseInput = await screen.findByRole("textbox", {
+        name: "Begrunnelse (obligatorisk)",
+      });
+
+      await changeTextInput(begrunnelseInput, "Ny begrunnelse");
+
+      await waitFor(() =>
+        expect(saveDraft).toHaveBeenCalledExactlyOnceWith({
+          begrunnelse: "Ny begrunnelse",
+        }),
+      );
+      expect(
+        await within(screen.getByTestId("draft-save-status")).findByText(
+          /Utkast lagret/,
+        ),
+      ).to.exist;
+    });
+
+    it("sletter utkast etter at unntak er sendt", async () => {
+      queryClient.setQueryData(draftKey, { begrunnelse: "Lagret begrunnelse" });
+      const deleteDraft = vi.fn();
+      mockServer.use(
+        http.put(draftUrl, async ({ request }) =>
+          HttpResponse.json(await request.json()),
+        ),
+        http.delete(draftUrl, () => {
+          deleteDraft();
+          return new HttpResponse(null, { status: 204 });
+        }),
+        http.post(
+          `*${ISMANGLENDEMEDVIRKNING_ROOT}/manglende-medvirkning/vurderinger`,
+          () =>
+            HttpResponse.json(
+              createManglendeMedvirkningVurdering(VurderingType.UNNTAK),
+            ),
+        ),
+      );
+      renderUnntakSide();
+      await screen.findByDisplayValue("Lagret begrunnelse");
+
+      await clickButton("Sett unntak");
+
+      await waitFor(() => expect(deleteDraft).toHaveBeenCalledOnce());
+      await waitFor(() =>
+        expect(queryClient.getQueryData(draftKey)).to.equal(null),
+      );
     });
   });
 });

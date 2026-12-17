@@ -33,6 +33,7 @@ export const mockDraftText = [
   ...createDraftTextMock("arbeidsuforhet-oppfylt"),
   ...createDraftTextMock("kartleggingssporsmal-vurdering"),
   ...createDraftTextMock("manglendemedvirkning-forhandsvarsel"),
+  ...createDraftTextMock("manglendemedvirkning-unntak"),
   ...createDraftTextMock("aktivitetskrav-forhandsvarsel"),
   ...createDraftTextMock("aktivitetskrav-unntak"),
   ...createDraftTextMock("aktivitetskrav-oppfylt"),

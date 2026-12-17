@@ -10,9 +10,11 @@ const texts = {
 
 interface Props {
   varselSvarfrist: Date;
+  onDateChange?: (date: Date | undefined) => void;
 }
 
-export function StansdatoDatePicker({ varselSvarfrist }: Props) {
+/** Date picker for stansdato, bound to the surrounding StansSkjema form. */
+export function StansdatoDatePicker({ varselSvarfrist, onDateChange }: Props) {
   const { field, fieldState } = useController<StansSkjemaValues, "stansdato">({
     name: "stansdato",
     rules: {
@@ -21,8 +23,10 @@ export function StansdatoDatePicker({ varselSvarfrist }: Props) {
   });
   const { datepickerProps, inputProps } = useDatepicker({
     fromDate: varselSvarfrist,
+    defaultSelected: field.value,
     onDateChange: (date: Date | undefined) => {
       field.onChange(date);
+      onDateChange?.(date);
     },
   });
 
