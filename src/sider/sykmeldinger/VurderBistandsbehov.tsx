@@ -100,7 +100,7 @@ export default function VurderBistandsbehov({ oppgave }: Props) {
           )}
         </blockquote>
 
-        <div className={"flex flex-row justify-between"}>
+        <div className={"flex flex-row justify-between mt-4"}>
           <Link
             as={RouterLink}
             to={`/sykefravaer/sykmeldinger/${sykmelding.id}`}
