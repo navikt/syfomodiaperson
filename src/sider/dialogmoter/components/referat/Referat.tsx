@@ -1,4 +1,4 @@
-import { ReactElement, useEffect, useState } from "react";
+import { ReactElement, useEffect, useRef, useState } from "react";
 import { useNavBrukerData } from "@/data/navbruker/navbruker_hooks";
 import {
   DialogmotedeltakerBehandlerDTO,
@@ -254,6 +254,9 @@ export default function Referat({ dialogmote, mode }: Props): ReactElement {
 
   const { getReferatDocument } = useReferatDocument(dialogmote, mode);
   const initialValues = useInitialValuesReferat(dialogmote);
+  const hasSavedReferat = dialogmote.referatList.length > 0;
+  const hasEditedNaermesteLeder = useRef(false);
+  const initialNaermesteLeder = initialValues.naermesteLeder;
   const { standardTekster: standardTeksterForVisning } = getReferatTexts(
     Malform.BOKMAL,
   );
@@ -267,7 +270,7 @@ export default function Referat({ dialogmote, mode }: Props): ReactElement {
     getValues,
     formState: { errors },
     watch,
-    reset,
+    resetField,
   } = formMethods;
   const { fields, append, remove } = useFieldArray({
     control,
@@ -275,10 +278,15 @@ export default function Referat({ dialogmote, mode }: Props): ReactElement {
   });
 
   useEffect(() => {
-    reset({
-      naermesteLeder: initialValues.naermesteLeder,
-    });
-  }, [reset, initialValues.naermesteLeder]);
+    if (
+      !hasSavedReferat &&
+      !hasEditedNaermesteLeder.current &&
+      initialNaermesteLeder &&
+      initialNaermesteLeder !== getValues("naermesteLeder")
+    ) {
+      resetField("naermesteLeder", { defaultValue: initialNaermesteLeder });
+    }
+  }, [getValues, hasSavedReferat, initialNaermesteLeder, resetField]);
 
   const isSendingReferat = () => {
     return ferdigstillDialogmote.isPending || endreReferat.isPending;
@@ -443,6 +451,9 @@ export default function Referat({ dialogmote, mode }: Props): ReactElement {
                   className="w-2/4"
                   {...register("naermesteLeder", {
                     required: texts.deltakere.arbeidsgiverDeltakerMissing,
+                    onChange: () => {
+                      hasEditedNaermesteLeder.current = true;
+                    },
                   })}
                   error={errors.naermesteLeder?.message}
                   label={texts.deltakere.arbeidsgiverLabel}
