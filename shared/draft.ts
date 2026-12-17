@@ -19,6 +19,7 @@ export const Draft = {
   DIALOGMOTE_UNNTAK: "dialogmote-unntak",
   DIALOGMOTE_IKKE_AKTUELL: "dialogmote-ikkeaktuell",
   SENOPPFOLGING_VURDERING: "senoppfolging-vurdering",
+  FRISKTILARBEID_VEDTAK: "frisktilarbeid-vedtak",
 } as const;
 
 /** Identifies one supported type of draft. */

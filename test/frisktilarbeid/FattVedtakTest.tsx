@@ -1,11 +1,17 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { ValgtEnhetContext } from "@/context/ValgtEnhetContext";
 import { navEnhet } from "../dialogmote/testData";
 
 import FattVedtakSkjema from "@/sider/frisktilarbeid/FattVedtakSkjema";
 import { queryClientWithMockData } from "../testQueryClient";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 import { changeTextInput, clickButton, getTextInput } from "../testUtils";
 import dayjs from "dayjs";
 import { VedtakRequestDTO } from "@/data/frisktilarbeid/frisktilarbeidTypes";
@@ -13,9 +19,17 @@ import { addDays, addWeeks } from "@/utils/datoUtils";
 import { maksdatoQueryKeys } from "@/data/maksdato/useMaksdatoQuery";
 import { ARBEIDSTAKER_DEFAULT } from "@/mocks/common/mockConstants";
 import { maksdatoMock } from "@/mocks/syfoperson/persondataMock";
-import { getExpectedVedtakDocument } from "./frisktilarbeidTestData";
+import {
+  createVedtak,
+  getExpectedVedtakDocument,
+} from "./frisktilarbeidTestData";
+import { vedtakQueryKeys } from "@/data/frisktilarbeid/vedtakQuery";
 import { NotificationProvider } from "@/context/notification/NotificationContext";
 import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { mockServer } from "../setup";
+import { Draft, draftQueryKeys } from "@/hooks/useDraftQuery";
+import { ISFRISKTILARBEID_ROOT } from "@/apiConstants";
 
 let queryClient: QueryClient;
 
@@ -309,5 +323,127 @@ describe("FattVedtakSkjema", () => {
         hidden: true,
       }),
     ).to.not.be.empty;
+  });
+
+  describe("utkast", () => {
+    const draftKey = draftQueryKeys.draft(
+      Draft.FRISKTILARBEID_VEDTAK,
+      ARBEIDSTAKER_DEFAULT.personIdent,
+    );
+    const draftPath = "*/api/draft/frisktilarbeid-vedtak";
+    const savedDraft = {
+      begrunnelse: "Lagret begrunnelse",
+      fraDato: today.format("YYYY-MM-DD"),
+      vedtakKrav: ["UTBETALING_IGANGSATT", "FRITAK_ARBEIDSPLIKT"],
+    };
+    let saveDraft: Mock<(draft: unknown) => void>;
+    let deleteDraft: Mock<() => void>;
+
+    beforeEach(() => {
+      queryClient.removeQueries({ queryKey: draftKey });
+      saveDraft = vi.fn();
+      deleteDraft = vi.fn();
+      mockServer.use(
+        http.get(draftPath, () => HttpResponse.json(savedDraft)),
+        http.put(draftPath, async ({ request }) => {
+          const draft = await request.json();
+          saveDraft(draft);
+          return HttpResponse.json(draft);
+        }),
+        http.delete(draftPath, () => {
+          deleteDraft();
+          return new HttpResponse(null, { status: 204 });
+        }),
+      );
+    });
+
+    it("fyller ut skjema fra lagret utkast", async () => {
+      renderFattVedtakSkjema();
+
+      expect(await screen.findByDisplayValue("Lagret begrunnelse")).to.exist;
+      expect(getTextInput("Vedtaket gjelder fra")).to.have.property(
+        "value",
+        today.format("DD.MM.YYYY"),
+      );
+      expect(
+        screen.getByRole("textbox", { name: /Til dato/ }),
+      ).to.have.property(
+        "value",
+        inTwelveWeeksMinusOneDay.format("DD.MM.YYYY"),
+      );
+      expect(
+        screen.getByLabelText<HTMLInputElement>("Utbetaling må være igangsatt")
+          .checked,
+      ).to.be.true;
+      expect(
+        screen.getByLabelText<HTMLInputElement>(
+          "Dokumentasjon på at arbeidsforholdet er opphørt",
+        ).checked,
+      ).to.be.false;
+      expect(
+        screen.getByLabelText<HTMLInputElement>(
+          "Fritak fra arbeidsplikten er dokumentert",
+        ).checked,
+      ).to.be.true;
+    });
+
+    it("lagrer utkast ved endringer i skjema", async () => {
+      renderFattVedtakSkjema();
+      const begrunnelseInput =
+        await screen.findByDisplayValue("Lagret begrunnelse");
+
+      fireEvent.change(begrunnelseInput, {
+        target: { value: "Endret begrunnelse" },
+      });
+      await userEvent.click(
+        screen.getByLabelText(
+          "Dokumentasjon på at arbeidsforholdet er opphørt",
+        ),
+      );
+      await changeTextInput(
+        getTextInput("Vedtaket gjelder fra"),
+        threeWeeksAgo.format("DD.MM.YYYY"),
+      );
+
+      await waitFor(() =>
+        expect(saveDraft).toHaveBeenCalledExactlyOnceWith({
+          begrunnelse: "Endret begrunnelse",
+          fraDato: threeWeeksAgo.format("YYYY-MM-DD"),
+          vedtakKrav: [
+            "UTBETALING_IGANGSATT",
+            "ARBEIDSFORHOLD_OPPHORT",
+            "FRITAK_ARBEIDSPLIKT",
+          ],
+        }),
+      );
+      expect(await screen.findByText(/Utkast lagret/)).to.exist;
+    });
+
+    it("sletter utkast etter at vedtak er fattet", async () => {
+      queryClient.setQueryData(
+        vedtakQueryKeys.vedtak(ARBEIDSTAKER_DEFAULT.personIdent),
+        () => [],
+      );
+      mockServer.use(
+        http.post(`*${ISFRISKTILARBEID_ROOT}/frisktilarbeid/vedtak`, () =>
+          HttpResponse.json(createVedtak(today.toDate())),
+        ),
+      );
+      renderFattVedtakSkjema();
+      await screen.findByDisplayValue("Lagret begrunnelse");
+
+      await userEvent.click(
+        screen.getByLabelText(
+          "Dokumentasjon på at arbeidsforholdet er opphørt",
+        ),
+      );
+      await clickButton("Fatt vedtak");
+
+      await waitFor(() => expect(deleteDraft).toHaveBeenCalledOnce());
+      await waitFor(() =>
+        expect(queryClient.getQueryData(draftKey)).to.equal(null),
+      );
+      expect(saveDraft).not.toHaveBeenCalled();
+    });
   });
 });

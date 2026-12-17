@@ -194,6 +194,7 @@ export const queryClientWithMockData = (): QueryClient => {
     "utenlandsopphold-innvilget",
     "utenlandsopphold-delvis-innvilget",
     "utenlandsopphold-avslag",
+    "frisktilarbeid-vedtak",
   ] as const;
   draftCategories.forEach((category) => {
     queryClient.setQueryData(
