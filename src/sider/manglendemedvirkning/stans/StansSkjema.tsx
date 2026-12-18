@@ -81,10 +81,13 @@ function toDraft(values: Partial<StansSkjemaValues>): StansDraftDTO {
 }
 
 function fromDraft(draft?: StansDraftDTO | null): Partial<StansSkjemaValues> {
-  const stansdato = draft?.stansdato ? dayjs(draft.stansdato) : undefined;
+  const parsedStansdato = dayjs(draft?.stansdato ?? null);
+  const stansdato = parsedStansdato.isValid()
+    ? parsedStansdato.toDate()
+    : undefined;
   return {
     begrunnelse: draft?.begrunnelse ?? "",
-    stansdato: stansdato?.isValid() ? stansdato.toDate() : undefined,
+    stansdato,
   };
 }
 
@@ -138,7 +141,7 @@ function StansSkjemaForm({ varselSvarfrist, defaultValues }: FormProps) {
   const { query, saveDraft, clearDraft, savedTime, isSaveError } =
     useAutoSaveDraft<StansDraftDTO>(Draft.MANGLENDEMEDVIRKNING_STANS);
 
-  function autoSaveDraft() {
+  function handleDraftChange() {
     saveDraft(toDraft(getValues()));
   }
 
@@ -177,7 +180,7 @@ function StansSkjemaForm({ varselSvarfrist, defaultValues }: FormProps) {
           </Heading>
           <StansdatoDatePicker
             varselSvarfrist={varselSvarfrist}
-            onDateChange={autoSaveDraft}
+            onDateChange={handleDraftChange}
           />
           <Paragraph
             label={texts.innstillingInfoLabel}
@@ -187,7 +190,7 @@ function StansSkjemaForm({ varselSvarfrist, defaultValues }: FormProps) {
             {...register("begrunnelse", {
               maxLength: begrunnelseMaxLength,
               required: texts.missingBegrunnelse,
-              onChange: autoSaveDraft,
+              onChange: handleDraftChange,
             })}
             value={watch("begrunnelse")}
             label={texts.begrunnelseLabel}
