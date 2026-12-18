@@ -9,6 +9,7 @@ import {
   HelpText,
   InfoCard,
   InlineMessage,
+  Skeleton,
   Textarea,
   useDatepicker,
 } from "@navikt/ds-react";
@@ -24,6 +25,9 @@ import { useFriskmeldingTilArbeidsformidlingDocument } from "@/hooks/frisktilarb
 import { useMaksdatoQuery } from "@/data/maksdato/useMaksdatoQuery";
 import { useNotification } from "@/context/notification/NotificationContext";
 import { SkjemaInnsendingFeil } from "@/components/SkjemaInnsendingFeil";
+import { Draft, useDraftQuery } from "@/hooks/useDraftQuery";
+import { useAutoSaveDraft } from "@/hooks/useAutoSaveDraft";
+import { DraftSaveStatus } from "@/components/DraftSaveStatus";
 
 const begrunnelseMaxLength = 5000;
 
@@ -100,17 +104,81 @@ interface FormValues {
   vedtakKrav: VedtakKrav[];
 }
 
+interface FattVedtakDraftDTO {
+  begrunnelse: string;
+  fraDato?: string;
+  vedtakKrav: VedtakKrav[];
+}
+
+function toDraft(values: Partial<FormValues>): FattVedtakDraftDTO {
+  return {
+    begrunnelse: values.begrunnelse ?? "",
+    fraDato: values.fraDato
+      ? dayjs(values.fraDato).format("YYYY-MM-DD")
+      : undefined,
+    vedtakKrav: values.vedtakKrav || [],
+  };
+}
+
+function toDefaultValues(
+  draft: FattVedtakDraftDTO | null | undefined,
+): Partial<FormValues> {
+  if (!draft) {
+    return { begrunnelse: texts.begrunnelse.defaultValue, vedtakKrav: [] };
+  }
+  return {
+    begrunnelse: draft.begrunnelse,
+    fraDato: draft.fraDato ? dayjs(draft.fraDato).toDate() : undefined,
+    vedtakKrav: draft.vedtakKrav ?? [],
+  };
+}
+
 interface Props {
   arbeidssokerFom: string;
 }
 
+/**
+ * Form for fatting a vedtak about friskmelding til arbeidsformidling.
+ * Waits for a saved draft to load before mounting the form, so the draft can be used as default values.
+ */
 export default function FattVedtakSkjema({ arbeidssokerFom }: Props) {
+  const draftQuery = useDraftQuery<FattVedtakDraftDTO>(
+    Draft.FRISKTILARBEID_VEDTAK,
+  );
+
+  return (
+    <Box
+      background="default"
+      padding="space-24"
+      className="flex flex-col [&>*]:mb-4"
+    >
+      <Heading level="2" size="medium" className="mb-1">
+        {texts.header}
+      </Heading>
+      {draftQuery.isLoading ? (
+        <Skeleton variant="rounded" height={500} />
+      ) : (
+        <FattVedtakForm
+          arbeidssokerFom={arbeidssokerFom}
+          draft={draftQuery.data}
+        />
+      )}
+    </Box>
+  );
+}
+
+interface FormProps {
+  arbeidssokerFom: string;
+  draft: FattVedtakDraftDTO | null | undefined;
+}
+
+function FattVedtakForm({ arbeidssokerFom, draft }: FormProps) {
   const fattVedtak = useFattVedtak();
   const { getVedtakDocument } = useFriskmeldingTilArbeidsformidlingDocument();
   const { data: maksDato } = useMaksdatoQuery();
   const { setNotification } = useNotification();
   const methods = useForm<FormValues>({
-    defaultValues: { begrunnelse: texts.begrunnelse.defaultValue },
+    defaultValues: toDefaultValues(draft),
   });
   const {
     register,
@@ -119,6 +187,12 @@ export default function FattVedtakSkjema({ arbeidssokerFom }: Props) {
     watch,
     getValues,
   } = methods;
+  const { query, saveDraft, clearDraft, savedTime, isSaveError } =
+    useAutoSaveDraft<FattVedtakDraftDTO>(Draft.FRISKTILARBEID_VEDTAK);
+
+  function autoSaveDraft() {
+    saveDraft(toDraft(getValues()));
+  }
 
   const fraDato: Date | undefined = watch("fraDato");
   const tilDato = fraDato
@@ -143,11 +217,13 @@ export default function FattVedtakSkjema({ arbeidssokerFom }: Props) {
     };
 
     fattVedtak.mutate(vedtakRequestDTO, {
-      onSuccess: () =>
+      onSuccess: () => {
+        void clearDraft();
         setNotification({
           message: texts.submittedAlert,
           alertStatus: "success",
-        }),
+        });
+      },
     });
   }
 
@@ -159,111 +235,112 @@ export default function FattVedtakSkjema({ arbeidssokerFom }: Props) {
   };
 
   return (
-    <Box
-      background="default"
-      padding="space-24"
-      className="flex flex-col [&>*]:mb-4"
-    >
-      <Heading level="2" size="medium" className="mb-1">
-        {texts.header}
-      </Heading>
-      <FormProvider {...methods}>
-        <form onSubmit={handleSubmit(submit)} className="flex flex-col gap-4">
-          <CheckboxGroup
-            legend={texts.vedtakKrav.legend}
-            size="small"
-            error={errors.vedtakKrav && texts.vedtakKrav.error}
+    <FormProvider {...methods}>
+      <form
+        onSubmit={handleSubmit(submit)}
+        onChange={autoSaveDraft}
+        className="flex flex-col gap-4"
+      >
+        <CheckboxGroup
+          legend={texts.vedtakKrav.legend}
+          size="small"
+          error={errors.vedtakKrav && texts.vedtakKrav.error}
+        >
+          <Checkbox
+            value={VedtakKrav.UTBETALING_IGANGSATT}
+            {...checkboxFormRegister}
           >
-            <Checkbox
-              value={VedtakKrav.UTBETALING_IGANGSATT}
-              {...checkboxFormRegister}
-            >
-              {texts.vedtakKrav.utbetalingMaVaereIgangsatt}
-            </Checkbox>
-            <Checkbox
-              value={VedtakKrav.ARBEIDSFORHOLD_OPPHORT}
-              {...checkboxFormRegister}
-            >
-              {texts.vedtakKrav.dokumentasjonPaAtArbeidsforholdetErOpphort}
-            </Checkbox>
-            <Checkbox
-              value={VedtakKrav.FRITAK_ARBEIDSPLIKT}
-              {...checkboxFormRegister}
-              description={
-                texts.vedtakKrav.fritakFraArbeidspliktenErDokumentertStottetekst
-              }
-            >
-              {texts.vedtakKrav.fritakFraArbeidspliktenErDokumentert}
-            </Checkbox>
-          </CheckboxGroup>
-          <div className="flex flex-row gap-6">
-            <VedtakFraDato
-              tilDato={tilDato}
-              arbeidssokerFom={arbeidssokerFom}
-            />
-            <div className="flex flex-col gap-2">
-              <DatePicker {...tilDatoDatePicker.datepickerProps}>
-                <DatePicker.Input
-                  className="w-full"
-                  value={tilDato ? dayjs(tilDato).format("DD.MM.YYYY") : ""}
-                  label={<DatepickerLabel />}
-                  description={texts.tilDatoDescription(tilDatoIsMaxDato)}
-                  readOnly
-                />
-              </DatePicker>
-              {tilDatoIsMaxDato && (
-                <InlineMessage status="warning" size="small">
-                  {texts.maksdatoWarning(dayjs(tilDato).format("DD.MM.YYYY"))}
-                </InlineMessage>
-              )}
-            </div>
-          </div>
-          <Textarea
-            {...register("begrunnelse", {
-              required: texts.begrunnelse.missing,
-              maxLength: begrunnelseMaxLength,
-            })}
-            value={watch("begrunnelse")}
-            minRows={6}
-            maxLength={begrunnelseMaxLength}
-            description={texts.begrunnelse.description}
-            label={texts.begrunnelse.label}
-            error={errors.begrunnelse?.message}
+            {texts.vedtakKrav.utbetalingMaVaereIgangsatt}
+          </Checkbox>
+          <Checkbox
+            value={VedtakKrav.ARBEIDSFORHOLD_OPPHORT}
+            {...checkboxFormRegister}
+          >
+            {texts.vedtakKrav.dokumentasjonPaAtArbeidsforholdetErOpphort}
+          </Checkbox>
+          <Checkbox
+            value={VedtakKrav.FRITAK_ARBEIDSPLIKT}
+            {...checkboxFormRegister}
+            description={
+              texts.vedtakKrav.fritakFraArbeidspliktenErDokumentertStottetekst
+            }
+          >
+            {texts.vedtakKrav.fritakFraArbeidspliktenErDokumentert}
+          </Checkbox>
+        </CheckboxGroup>
+        <div className="flex flex-row gap-6">
+          <VedtakFraDato
+            tilDato={tilDato}
+            arbeidssokerFom={arbeidssokerFom}
+            onFraDatoChange={autoSaveDraft}
           />
-          <InfoCard data-color="info" size="small">
-            <InfoCard.Header icon={<InformationSquareIcon aria-hidden />}>
-              <InfoCard.Title as="h3">{texts.gosysAlertHeader}</InfoCard.Title>
-            </InfoCard.Header>
-            <InfoCard.Content>{texts.gosysAlertBody}</InfoCard.Content>
-          </InfoCard>
-          {fattVedtak.isError && (
-            <SkjemaInnsendingFeil
-              error={fattVedtak.error}
-              defaultErrorMsgOverride={texts.fattVedtakErrorMessage}
-            />
-          )}
-          <div className="flex gap-4">
-            <Button
-              variant="primary"
-              loading={fattVedtak.isPending}
-              type="submit"
-            >
-              {texts.primaryButton}
-            </Button>
-            <Forhandsvisning
-              contentLabel={texts.previewContentLabel}
-              getDocumentComponents={() =>
-                getVedtakDocument({
-                  fom: fraDato,
-                  tom: tilDato,
-                  begrunnelse: getValues("begrunnelse"),
-                  tilDatoIsMaxDato,
-                })
-              }
-            />
+          <div className="flex flex-col gap-2">
+            <DatePicker {...tilDatoDatePicker.datepickerProps}>
+              <DatePicker.Input
+                className="w-full"
+                value={tilDato ? dayjs(tilDato).format("DD.MM.YYYY") : ""}
+                label={<DatepickerLabel />}
+                description={texts.tilDatoDescription(tilDatoIsMaxDato)}
+                readOnly
+              />
+            </DatePicker>
+            {tilDatoIsMaxDato && (
+              <InlineMessage status="warning" size="small">
+                {texts.maksdatoWarning(dayjs(tilDato).format("DD.MM.YYYY"))}
+              </InlineMessage>
+            )}
           </div>
-        </form>
-      </FormProvider>
-    </Box>
+        </div>
+        <Textarea
+          {...register("begrunnelse", {
+            required: texts.begrunnelse.missing,
+            maxLength: begrunnelseMaxLength,
+          })}
+          value={watch("begrunnelse")}
+          minRows={6}
+          maxLength={begrunnelseMaxLength}
+          description={texts.begrunnelse.description}
+          label={texts.begrunnelse.label}
+          error={errors.begrunnelse?.message}
+        />
+        <InfoCard data-color="info" size="small">
+          <InfoCard.Header icon={<InformationSquareIcon aria-hidden />}>
+            <InfoCard.Title as="h3">{texts.gosysAlertHeader}</InfoCard.Title>
+          </InfoCard.Header>
+          <InfoCard.Content>{texts.gosysAlertBody}</InfoCard.Content>
+        </InfoCard>
+        <DraftSaveStatus
+          isLoadError={query.isError}
+          isSaveError={isSaveError}
+          savedTime={savedTime}
+        />
+        {fattVedtak.isError && (
+          <SkjemaInnsendingFeil
+            error={fattVedtak.error}
+            defaultErrorMsgOverride={texts.fattVedtakErrorMessage}
+          />
+        )}
+        <div className="flex gap-4">
+          <Button
+            variant="primary"
+            loading={fattVedtak.isPending}
+            type="submit"
+          >
+            {texts.primaryButton}
+          </Button>
+          <Forhandsvisning
+            contentLabel={texts.previewContentLabel}
+            getDocumentComponents={() =>
+              getVedtakDocument({
+                fom: fraDato,
+                tom: tilDato,
+                begrunnelse: getValues("begrunnelse"),
+                tilDatoIsMaxDato,
+              })
+            }
+          />
+        </div>
+      </form>
+    </FormProvider>
   );
 }

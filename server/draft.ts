@@ -53,6 +53,8 @@ function toDraftCachekey(
       return `draft:utenlandsopphold:henleggelse:${veilederIdent}:${personident}`;
     case Draft.UTENLANDSOPPHOLD_INNVILGET:
       return `draft:utenlandsopphold:innvilget:${veilederIdent}:${personident}`;
+    case Draft.FRISKTILARBEID_VEDTAK:
+      return `draft:frisktilarbeid:vedtak:${veilederIdent}:${personident}`;
   }
 }
 
