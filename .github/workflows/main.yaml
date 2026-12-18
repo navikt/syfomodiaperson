@@ -1,14 +1,13 @@
 name: main
-on: push
+on:
+  push:
+  workflow_dispatch:
 
 jobs:
   build-and-deploy:
-    uses: navikt/isworkflows/.github/workflows/node-build-deploy-pnpm.yml@master
     permissions:
       packages: read
-      id-token: write
       contents: read
-    with:
-      dev-cluster: dev-gcp
-      prod-cluster: prod-gcp
+      id-token: write
+    uses: navikt/isworkflows/.github/workflows/node-build-deploy-pnpm.yml@master
     secrets: inherit
