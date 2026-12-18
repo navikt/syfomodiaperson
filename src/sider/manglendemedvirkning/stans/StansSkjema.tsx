@@ -1,6 +1,14 @@
 import { Forhandsvisning } from "@/components/Forhandsvisning";
 import { manglendeMedvirkningPath } from "@/AppRouter";
-import { Box, Button, Heading, HStack, List, Textarea } from "@navikt/ds-react";
+import {
+  Box,
+  Button,
+  Heading,
+  HStack,
+  List,
+  Skeleton,
+  Textarea,
+} from "@navikt/ds-react";
 
 import { FormProvider, useForm } from "react-hook-form";
 import { Link } from "react-router-dom";
@@ -14,6 +22,10 @@ import { useNotification } from "@/context/notification/NotificationContext";
 import { useSendVurdering } from "@/data/manglendemedvirkning/useSendVurderingManglendeMedvirkning";
 import { StansdatoDatePicker } from "@/sider/manglendemedvirkning/stans/StansdatoDatePicker";
 import { Paragraph } from "@/components/Paragraph";
+import { Draft, useDraftQuery } from "@/hooks/useDraftQuery";
+import { useAutoSaveDraft } from "@/hooks/useAutoSaveDraft";
+import { DraftSaveStatus } from "@/components/DraftSaveStatus";
+import dayjs from "dayjs";
 
 const texts = {
   heading: "Skriv innstilling om stans til Nav arbeid og ytelser",
@@ -51,14 +63,74 @@ export interface StansSkjemaValues {
   stansdato: Date;
 }
 
+/** Stored draft of a stans, with stansdato formatted as YYYY-MM-DD. */
+export interface StansDraftDTO {
+  begrunnelse: string;
+  stansdato?: string;
+}
+
+const draftDateFormat = "YYYY-MM-DD";
+
+function toDraft(values: Partial<StansSkjemaValues>): StansDraftDTO {
+  return {
+    begrunnelse: values.begrunnelse ?? "",
+    stansdato: values.stansdato
+      ? dayjs(values.stansdato).format(draftDateFormat)
+      : undefined,
+  };
+}
+
+function fromDraft(draft?: StansDraftDTO | null): Partial<StansSkjemaValues> {
+  const parsedStansdato = dayjs(draft?.stansdato ?? null);
+  const stansdato = parsedStansdato.isValid()
+    ? parsedStansdato.toDate()
+    : undefined;
+  return {
+    begrunnelse: draft?.begrunnelse ?? "",
+    stansdato,
+  };
+}
+
 interface Props {
   varselSvarfrist: Date;
 }
 
+/**
+ * Writes an innstilling om stans. Waits for a stored draft before mounting the
+ * form so the draft can be used as default values.
+ */
 export default function StansSkjema({ varselSvarfrist }: Props) {
   const personident = useValgtPersonident();
+  const draftQuery = useDraftQuery<StansDraftDTO>(
+    Draft.MANGLENDEMEDVIRKNING_STANS,
+  );
+
+  if (draftQuery.isPending) {
+    return (
+      <Box background="default" padding="space-24">
+        <Skeleton variant="rounded" height="30rem" />
+      </Box>
+    );
+  }
+
+  return (
+    <StansSkjemaForm
+      key={personident}
+      varselSvarfrist={varselSvarfrist}
+      defaultValues={fromDraft(draftQuery.data)}
+    />
+  );
+}
+
+interface FormProps {
+  varselSvarfrist: Date;
+  defaultValues: Partial<StansSkjemaValues>;
+}
+
+function StansSkjemaForm({ varselSvarfrist, defaultValues }: FormProps) {
+  const personident = useValgtPersonident();
   const sendVurdering = useSendVurdering<StansVurdering>();
-  const formMethods = useForm<StansSkjemaValues>();
+  const formMethods = useForm<StansSkjemaValues>({ defaultValues });
   const {
     register,
     watch,
@@ -66,6 +138,12 @@ export default function StansSkjema({ varselSvarfrist }: Props) {
     formState: { errors },
     handleSubmit,
   } = formMethods;
+  const { query, saveDraft, clearDraft, savedTime, isSaveError } =
+    useAutoSaveDraft<StansDraftDTO>(Draft.MANGLENDEMEDVIRKNING_STANS);
+
+  function handleDraftChange() {
+    saveDraft(toDraft(getValues()));
+  }
 
   const { getStansDocument } = useManglendeMedvirkningVurderingDocument();
   const { setNotification } = useNotification();
@@ -88,6 +166,7 @@ export default function StansSkjema({ varselSvarfrist }: Props) {
           message: texts.success,
           alertStatus: "success",
         });
+        void clearDraft();
       },
     });
   }
@@ -99,7 +178,10 @@ export default function StansSkjema({ varselSvarfrist }: Props) {
           <Heading level="2" size="medium">
             {texts.heading}
           </Heading>
-          <StansdatoDatePicker varselSvarfrist={varselSvarfrist} />
+          <StansdatoDatePicker
+            varselSvarfrist={varselSvarfrist}
+            onDateChange={handleDraftChange}
+          />
           <Paragraph
             label={texts.innstillingInfoLabel}
             body={texts.innstillingInfoParagraph}
@@ -108,6 +190,7 @@ export default function StansSkjema({ varselSvarfrist }: Props) {
             {...register("begrunnelse", {
               maxLength: begrunnelseMaxLength,
               required: texts.missingBegrunnelse,
+              onChange: handleDraftChange,
             })}
             value={watch("begrunnelse")}
             label={texts.begrunnelseLabel}
@@ -144,6 +227,11 @@ export default function StansSkjema({ varselSvarfrist }: Props) {
               </List>
             </Box>
           </div>
+          <DraftSaveStatus
+            isLoadError={query.isError}
+            isSaveError={isSaveError}
+            savedTime={savedTime}
+          />
           <Paragraph
             label={texts.buttonDescriptionLabel}
             body={texts.buttonDescription}

@@ -1,11 +1,5 @@
-import {
-  BodyShort,
-  Box,
-  Button,
-  Heading,
-  HStack,
-  Textarea,
-} from "@navikt/ds-react";
+import { useRef } from "react";
+import { BodyShort, Box, Button, Heading, HStack } from "@navikt/ds-react";
 import { SkjemaInnsendingFeil } from "@/components/SkjemaInnsendingFeil";
 import { Forhandsvisning } from "@/components/Forhandsvisning";
 import { Link } from "react-router-dom";
@@ -19,6 +13,9 @@ import { useSendVurdering } from "@/data/manglendemedvirkning/useSendVurderingMa
 import { useForm } from "react-hook-form";
 import { useManglendeMedvirkningVurderingDocument } from "@/hooks/manglendemedvirkning/useManglendeMedvirkningVurderingDocument";
 import { useNotification } from "@/context/notification/NotificationContext";
+import { Draft } from "@/hooks/useDraftQuery";
+import { type DraftHandle } from "@/hooks/useAutoSaveDraft";
+import { DraftTextarea } from "@/components/DraftTextarea";
 
 const texts = {
   title: "Unntak fra medvirkningsplikten",
@@ -45,19 +42,23 @@ interface Props {
   forhandsvarselSendtDato: Date;
 }
 
+/** Sets unntak from medvirkningsplikten, autosaving begrunnelse as a draft. */
 export default function UnntakSkjema({ forhandsvarselSendtDato }: Props) {
   const personident = useValgtPersonident();
   const { setNotification } = useNotification();
   const sendVurdering = useSendVurdering<UnntakVurdering>();
+  const draftRef = useRef<DraftHandle>(null);
   const {
     register,
     watch,
     formState: { errors },
     handleSubmit,
+    setValue,
   } = useForm<UnntakSkjemaValues>({ defaultValues: { begrunnelse: "" } });
   const { getUnntakDocument } = useManglendeMedvirkningVurderingDocument();
 
-  const submit = (values: UnntakSkjemaValues) => {
+  function submit(values: UnntakSkjemaValues) {
+    const draft = draftRef.current;
     const requestBody: UnntakVurdering = {
       personident: personident,
       vurderingType: VurderingType.UNNTAK,
@@ -74,9 +75,11 @@ export default function UnntakSkjema({ forhandsvarselSendtDato }: Props) {
           message: texts.success,
           alertStatus: "success",
         });
+        void draft?.clearDraft();
       },
     });
-  };
+  }
+
   return (
     <Box background="default" padding="space-24" className="mb-2">
       <form onSubmit={handleSubmit(submit)} className="[&>*]:mb-4">
@@ -84,7 +87,10 @@ export default function UnntakSkjema({ forhandsvarselSendtDato }: Props) {
           {texts.title}
         </Heading>
         <BodyShort>{texts.info}</BodyShort>
-        <Textarea
+        <DraftTextarea
+          draftCategory={Draft.MANGLENDEMEDVIRKNING_UNNTAK}
+          draftRef={draftRef}
+          onDraftLoaded={(text) => setValue("begrunnelse", text)}
           {...register("begrunnelse", {
             maxLength: begrunnelseMaxLength,
             required: texts.missingBegrunnelse,

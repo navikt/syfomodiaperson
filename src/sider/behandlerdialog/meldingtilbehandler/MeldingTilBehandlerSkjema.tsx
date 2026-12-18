@@ -77,7 +77,7 @@ export function MeldingTilBehandlerSkjema({
   const { query, saveDraft, clearDraft, savedTime, isSaveError } =
     useAutoSaveDraft<MeldingTilBehandlerDraftDTO>(Draft.MELDING_TIL_BEHANDLER);
 
-  function autoSaveDraft() {
+  function handleDraftChange() {
     const values = getValues();
     saveDraft({
       tekst: values.meldingTekst ?? "",
@@ -121,7 +121,7 @@ export function MeldingTilBehandlerSkjema({
     <FormProvider {...formMethods}>
       <form
         onSubmit={handleSubmit(submit)}
-        onChange={autoSaveDraft}
+        onChange={handleDraftChange}
         className={"flex flex-col gap-4"}
       >
         {meldingSentTime && (

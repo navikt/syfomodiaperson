@@ -13,12 +13,19 @@ import {
   VurderingType,
 } from "@/data/manglendemedvirkning/manglendeMedvirkningTypes";
 import { queryClientWithMockData } from "../testQueryClient";
-import { beforeEach, describe, expect, it } from "vitest";
-import { defaultForhandsvarselVurderingAfterDeadline } from "./manglendeMedvirkningTestData";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  createManglendeMedvirkningVurdering,
+  defaultForhandsvarselVurderingAfterDeadline,
+} from "./manglendeMedvirkningTestData";
 import { screen, waitFor } from "@testing-library/react";
 import { changeTextInput, clickButton, getTextInput } from "../testUtils";
 import { getStansDocument } from "./vurderingDocuments";
 import dayjs from "dayjs";
+import { Draft, draftQueryKeys } from "@/hooks/useDraftQuery";
+import { http, HttpResponse } from "msw";
+import { mockServer } from "../setup";
+import { ISMANGLENDEMEDVIRKNING_ROOT } from "@/apiConstants";
 
 let queryClient: QueryClient;
 
@@ -37,6 +44,19 @@ const renderStansSide = () => {
     [`${manglendeMedvirkningPath}/stans`],
   );
 };
+
+const draftKey = draftQueryKeys.draft(
+  Draft.MANGLENDEMEDVIRKNING_STANS,
+  ARBEIDSTAKER_DEFAULT.personIdent,
+);
+const draftUrl = "*/api/draft/manglendemedvirkning-stans";
+
+function getStansdatoInput() {
+  return screen.getByRole("textbox", {
+    name: "Innstillingen gjelder fra",
+    hidden: true,
+  });
+}
 
 function mockVurdering(vurdering?: VurderingResponseDTO) {
   queryClient.setQueryData(
@@ -146,6 +166,92 @@ describe("Manglendemedvirkning Stans", () => {
           document: expectedRequestBody.document,
         });
       });
+    });
+  });
+
+  describe("Utkast", () => {
+    const today = dayjs();
+
+    beforeEach(() => {
+      mockVurdering(defaultForhandsvarselVurderingAfterDeadline);
+    });
+
+    it("fyller ut begrunnelse og stansdato fra utkast", async () => {
+      queryClient.setQueryData(draftKey, {
+        begrunnelse: "Lagret begrunnelse",
+        stansdato: today.format("YYYY-MM-DD"),
+      });
+
+      renderStansSide();
+
+      expect(
+        await screen.findByRole("textbox", {
+          name: "Begrunnelse (obligatorisk)",
+        }),
+      ).to.have.property("value", "Lagret begrunnelse");
+      expect(getStansdatoInput()).to.have.property(
+        "value",
+        today.format("DD.MM.YYYY"),
+      );
+    });
+
+    it("lagrer utkast når begrunnelse og stansdato endres", async () => {
+      const saveDraft = vi.fn();
+      mockServer.use(
+        http.put(draftUrl, async ({ request }) => {
+          const draft = await request.json();
+          saveDraft(draft);
+          return HttpResponse.json(draft);
+        }),
+      );
+      renderStansSide();
+
+      await changeTextInput(getStansdatoInput(), today.format("DD.MM.YYYY"));
+      await changeTextInput(
+        getTextInput("Begrunnelse (obligatorisk)"),
+        "Ny begrunnelse",
+      );
+
+      await waitFor(() =>
+        expect(saveDraft).toHaveBeenCalledExactlyOnceWith({
+          begrunnelse: "Ny begrunnelse",
+          stansdato: today.format("YYYY-MM-DD"),
+        }),
+      );
+      expect(await screen.findByText(/Utkast lagret/)).to.exist;
+    });
+
+    it("sletter utkast etter at stans er sendt", async () => {
+      queryClient.setQueryData(draftKey, {
+        begrunnelse: "Lagret begrunnelse",
+        stansdato: today.format("YYYY-MM-DD"),
+      });
+      const deleteDraft = vi.fn();
+      mockServer.use(
+        http.put(draftUrl, async ({ request }) =>
+          HttpResponse.json(await request.json()),
+        ),
+        http.delete(draftUrl, () => {
+          deleteDraft();
+          return new HttpResponse(null, { status: 204 });
+        }),
+        http.post(
+          `*${ISMANGLENDEMEDVIRKNING_ROOT}/manglende-medvirkning/vurderinger`,
+          () =>
+            HttpResponse.json(
+              createManglendeMedvirkningVurdering(VurderingType.STANS),
+            ),
+        ),
+      );
+      renderStansSide();
+      await screen.findByDisplayValue("Lagret begrunnelse");
+
+      await clickButton("Send");
+
+      await waitFor(() => expect(deleteDraft).toHaveBeenCalledOnce());
+      await waitFor(() =>
+        expect(queryClient.getQueryData(draftKey)).to.equal(null),
+      );
     });
   });
 });
