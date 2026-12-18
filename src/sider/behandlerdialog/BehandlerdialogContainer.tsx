@@ -8,6 +8,8 @@ import { useBehandlerdialogQuery } from "@/data/behandlerdialog/behandlerdialogQ
 import { Box, Heading } from "@navikt/ds-react";
 import BehandleBehandlerdialogSvarOppgaveKnapp from "./meldinger/BehandleBehandlerdialogSvarOppgaveKnapp";
 import Samtaler from "./meldinger/Samtaler";
+import UtdragFraSykefravaeret from "@/components/utdragFraSykefravaeret/UtdragFraSykefravaeret.tsx";
+import Sidetopp from "@/components/side/Sidetopp.tsx";
 
 const texts = {
   title: "Dialog med behandler",
@@ -19,6 +21,7 @@ export default function BehandlerdialogContainer(): ReactElement {
 
   return (
     <Side tittel={texts.title} aktivtMenypunkt={Menypunkter.BEHANDLERDIALOG}>
+      <Sidetopp tittel={texts.title} />
       <SideLaster isLoading={isLoading} isError={isError}>
         <Tredelt.Container>
           <Tredelt.FirstColumn>
@@ -32,6 +35,7 @@ export default function BehandlerdialogContainer(): ReactElement {
           </Tredelt.FirstColumn>
           <Tredelt.SecondColumn>
             <MeldingTilBehandler />
+            <UtdragFraSykefravaeret />
           </Tredelt.SecondColumn>
         </Tredelt.Container>
       </SideLaster>
